@@ -288,3 +288,13 @@ dl.meta.log-details { margin: 2px 20px 12px 38px; grid-template-columns: 90px 1f
 
 .brand-text { display: flex; flex-direction: column; line-height: 1.2; }
 .brand-text small { font-size: 10.5px; font-weight: 500; color: var(--faint); letter-spacing: .01em; }
+
+/* selecting files in Copies & backups */
+.group-head { cursor: default; border-radius: 7px; margin: -4px -8px; padding: 4px 8px; user-select: none; -webkit-user-select: none; }
+.group-head:hover { background: var(--hover); }
+.group.sel { background: var(--sel); }
+.group.sel .group-head:hover { background: transparent; }
+.group-check { margin: 0 2px 0 0; flex: none; }
+.loc { padding-left: 60px; }
+.select-all-copies { display: inline-flex; align-items: center; gap: 6px; color: var(--text); margin-right: 6px; }
+.select-all-copies input { margin: 0; }

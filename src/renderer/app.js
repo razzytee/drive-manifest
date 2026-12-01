@@ -124,7 +124,7 @@ const state = {
   search: { query: '', kind: '', drive: '', sort: 'name', layout: 'list' },
   browseLayout: 'list',
   compare: { a: '', b: '', mode: 'path', show: 'onlyA', result: null },
-  copies: { mode: 'duplicates', drive: '', kind: '', minSize: '1mb', result: null },
+  copies: { mode: 'duplicates', drive: '', kind: '', minSize: '1mb', result: null, selected: new Set(), anchor: null },
   scanning: null, // manual scan in the modal
   bg: null, // background (automatic) scan: { id, name, files, mediaDone, mediaTotal }
   unseenErrors: 0,
@@ -754,11 +754,11 @@ function renderCopies() {
       [['0', 'Any size'], ['1mb', '≥ 1 MB'], ['100mb', '≥ 100 MB'], ['1gb', '≥ 1 GB']].map(([v, l]) => el('option', { value: v, selected: c.minSize === v }, l))),
     el('span', { class: 'spacer' }),
     el('button', {
-      class: 'btn', id: 'reveal-copies', onclick: revealCopies,
+      class: 'btn', id: 'reveal-copies', onclick: revealCopies, disabled: true,
       title: c.mode === 'unique'
-        ? 'Open a folder of shortcuts to every file listed, so you can look at them together'
-        : 'Open a folder of shortcuts to every copy, grouped by file, so you can look at them together. Deleting a shortcut never deletes the real file.',
-    }, icon('reveal'), showAllLabel())),
+        ? 'Open a folder of shortcuts to the files you selected, so you can look at them together'
+        : 'Open a folder of shortcuts to every copy of the files you selected, so you can look at them together. Deleting a shortcut never deletes the real file.',
+    }, icon('reveal'), revealLabel(0))),
   el('div', { class: 'status-line', id: 'copies-status' }), content);
   content.id = 'copies-body';
   if (!state.drives.length) {
@@ -769,35 +769,84 @@ function renderCopies() {
 }
 
 const SIZE = { 0: 0, '1mb': 1e6, '100mb': 1e8, '1gb': 1e9 };
-function showAllLabel() {
+function revealLabel(n) {
   const app = state.info.platform === 'darwin' ? 'Finder' : state.info.platform === 'win32' ? 'Explorer' : 'Files';
-  return `Show all in ${app}`;
+  return n ? `Show ${fmtNum(n)} in ${app}` : `Show in ${app}`;
+}
+
+const groupKey = (g) => `${g.name.toLowerCase()}|${g.size}`;
+
+/** Keep the checkboxes, highlights, "Select all" and the button in step with the selection. */
+function syncCopiesSelection() {
+  const c = state.copies;
+  const groups = (c.result && c.result.groups) || [];
+  document.querySelectorAll('#copies-body .group').forEach((node) => {
+    const on = c.selected.has(node.dataset.key);
+    node.classList.toggle('sel', on);
+    const box = node.querySelector('.group-check');
+    if (box) box.checked = on;
+  });
+  const all = document.getElementById('copies-all');
+  if (all) {
+    all.checked = groups.length > 0 && c.selected.size === groups.length;
+    all.indeterminate = c.selected.size > 0 && c.selected.size < groups.length;
+  }
+  const btn = document.getElementById('reveal-copies');
+  if (btn && !btn.dataset.busy) {
+    btn.disabled = c.selected.size === 0;
+    setKids(btn, icon('reveal'), revealLabel(c.selected.size));
+  }
+}
+
+/** Click a file to highlight it; Shift-click selects a range, like Finder. */
+function toggleGroup(i, ev) {
+  const c = state.copies;
+  const groups = c.result.groups;
+  const key = groupKey(groups[i]);
+  if (ev && ev.shiftKey && c.anchor != null) {
+    const [a, b] = [Math.min(c.anchor, i), Math.max(c.anchor, i)];
+    const on = !c.selected.has(key) || c.selected.has(groupKey(groups[c.anchor]));
+    for (let k = a; k <= b; k++) {
+      if (on) c.selected.add(groupKey(groups[k]));
+      else c.selected.delete(groupKey(groups[k]));
+    }
+  } else {
+    if (c.selected.has(key)) c.selected.delete(key);
+    else c.selected.add(key);
+    c.anchor = i;
+  }
+  syncCopiesSelection();
 }
 
 /** Open a folder of shortcuts to everything the Copies view lists (with its current filters). */
 async function revealCopies() {
   const c = state.copies;
+  const chosen = ((c.result && c.result.groups) || []).filter((g) => c.selected.has(groupKey(g)));
+  if (!chosen.length) return toast('Select the files to show first.');
   const btn = document.getElementById('reveal-copies');
   btn.disabled = true;
+  btn.dataset.busy = '1';
   setKids(btn, el('span', { class: 'spin' }), 'Preparing…');
   try {
-    const r = await shelf.revealCopies({ mode: c.mode, driveId: c.drive || null, kind: c.kind || null, minSize: SIZE[c.minSize] || 0 });
+    const r = await shelf.revealCopies({
+      mode: c.mode,
+      groups: chosen.map((g) => ({ name: g.name, size: g.size, locations: g.locations.map((l) => ({ d: l.d, p: l.p })) })),
+    });
     const what = c.mode === 'unique' ? 'file' : 'copy';
     const plural = (n, w) => `${fmtNum(n)} ${w === 'copy' ? (n === 1 ? 'copy' : 'copies') : (n === 1 ? w : `${w}s`)}`;
     if (!r.total) toast('Nothing to show with these filters.');
-    else if (!r.linked) toast(`None of these are on a connected drive. Plug a drive in to show its ${what === 'copy' ? 'copies' : 'files'}.`, true);
+    else if (!r.linked) toast(`None of the selected ${what === 'copy' ? 'copies' : 'files'} are on a connected drive. Plug a drive in to show them.`, true);
     else {
       const extra = [
         r.offline ? `${plural(r.offline, what)} on drives that aren't connected` : null,
-        r.truncated ? 'the largest 20,000 only' : null,
       ].filter(Boolean).join(' · ');
       toast(`Showing ${plural(r.linked, what)}${c.mode === 'duplicates' ? ` of ${plural(r.groups, 'file')}` : ''}${extra ? ` · ${extra}` : ''}`);
     }
   } catch (e) {
     toast(errMsg(e), true);
   } finally {
-    btn.disabled = false;
-    setKids(btn, icon('reveal'), showAllLabel());
+    delete btn.dataset.busy;
+    syncCopiesSelection();
   }
 }
 
@@ -808,6 +857,10 @@ async function runCopies(noRerender) {
   const status = document.getElementById('copies-status');
   setKids(body, el('div', { class: 'empty' }, el('div', { class: 'spin', style: { margin: '0 auto' } })));
   const r = await shelf.copies({ mode: c.mode, driveId: c.drive || null, kind: c.kind || null, minSize: SIZE[c.minSize] || 0, limit: 1500 });
+  // A new list starts with nothing selected.
+  c.result = r;
+  c.selected = new Set();
+  c.anchor = null;
   if (c.mode === 'duplicates') {
     setKids(status, el('span', { class: 'num' }, `${fmtNum(r.total)} files exist in more than one place · ${fmtBytes(r.wasted)} in extra copies`),
       el('span', { class: 'faint' }, 'Matched by file name + exact size.'));
@@ -820,8 +873,18 @@ async function runCopies(noRerender) {
       el('p', null, state.drives.length < 2 && c.mode === 'unique' ? 'Catalog your backup drives too, so Drive Manifest can check them.' : '')));
     return;
   }
-  setKids(body, ...r.groups.map((g) => el('div', { class: 'group' },
-    el('div', { class: 'group-head' },
+  status.prepend(el('label', { class: 'select-all-copies', title: 'Select every file in this list' },
+    el('input', { type: 'checkbox', id: 'copies-all', onchange: (e) => {
+      c.selected = e.target.checked ? new Set(r.groups.map(groupKey)) : new Set();
+      syncCopiesSelection();
+    } }), 'Select all'));
+  setKids(body, ...r.groups.map((g, i) => el('div', { class: 'group', 'data-key': groupKey(g) },
+    el('div', { class: 'group-head', onclick: (e) => { if (!e.target.closest('.group-check')) toggleGroup(i, e); } },
+      el('input', { type: 'checkbox', class: 'group-check', 'aria-label': `Select ${g.name}`, onclick: (e) => {
+        // Let the box tick itself, then apply the click (keeping Shift for range selection).
+        const shiftKey = e.shiftKey;
+        setTimeout(() => toggleGroup(i, { shiftKey }));
+      } }),
       el('span', { class: 'mini' }, g.locations[0].t ? thumbOrIcon(g.locations[0].d, g.locations[0]) : icon(g.kind, `k-${g.kind}`)),
       el('span', { class: 'label' }, g.name),
       c.mode === 'duplicates' ? el('span', { class: 'tag' }, `${g.locations.length} copies · ${g.driveCount} drive${g.driveCount === 1 ? '' : 's'}`) : null,
@@ -833,6 +896,7 @@ async function runCopies(noRerender) {
         el('span', { class: 'p' }, l.p));
     }))));
   if (r.truncated) body.append(el('div', { class: 'status-line' }, `Showing the ${fmtNum(r.groups.length)} largest of ${fmtNum(r.total)}.`));
+  syncCopiesSelection();
 }
 
 // ----- activity & error log -----
