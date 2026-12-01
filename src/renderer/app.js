@@ -90,6 +90,14 @@ function fmtDur(sec) {
   const h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60), s = Math.floor(sec % 60);
   return h ? `${h}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}` : `${m}:${String(s).padStart(2, '0')}`;
 }
+/** How long something took: "8s", "41 min", "2 h 5 min". */
+function fmtElapsed(ms) {
+  const s = Math.max(1, Math.round((ms || 0) / 1000));
+  if (s < 90) return `${s}s`;
+  const m = Math.round(s / 60);
+  if (m < 60) return `${m} min`;
+  return `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ''}`;
+}
 const fmtExp = (e) => (e == null ? null : e >= 1 ? `${e}s` : `1/${Math.round(1 / e)}s`);
 // Many makers repeat the brand in the model ("Canon" + "Canon EOS R5"); show it once.
 function cameraLabel(x) {
@@ -577,7 +585,7 @@ async function renderOverview(d, content) {
       stat('Free space', d.free != null ? fmtBytes(d.free) : '—', d.capacity ? `${Math.round((d.free / d.capacity) * 100)}% free at last scan` : null),
       state.bg && state.bg.id === d.id
         ? stat('Last scanned', 'Updating…', `previous scan ${fmtAgo(d.scannedAt)}`)
-        : stat('Last scanned', fmtAgo(d.scannedAt), `took ${Math.max(1, Math.round(d.scanMs / 1000))}s${d.errorCount ? ` · ${d.errorCount} unreadable` : ''}`)),
+        : stat('Last scanned', fmtAgo(d.scannedAt), `took ${fmtElapsed(d.scanMs)}${d.errorCount ? ` · ${d.errorCount} unreadable` : ''}`)),
     el('div', { class: 'card' },
       el('h3', null, 'What’s on it'),
       el('div', { class: 'stack' }, kinds.map(([k, v]) => el('span', { title: `${KIND_LABEL[k]}: ${fmtBytes(v.bytes)}`, style: { width: `${(v.bytes / totalB) * 100}%`, background: kindColor(k) } }))),

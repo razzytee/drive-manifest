@@ -5,6 +5,8 @@ name: Build installers
 on:
   push:
     branches: [main]
+    paths-ignore:
+      - 'site/**'
   workflow_dispatch:
 
 permissions:
@@ -94,6 +96,14 @@ jobs:
         with:
           path: installers
           merge-multiple: true
+      - name: Add copies with fixed names, so download links always get the latest version
+        run: |
+          cd installers
+          cp Drive-Manifest-*-arm64.dmg Drive-Manifest-mac-arm64.dmg
+          cp Drive-Manifest-*-x64.dmg Drive-Manifest-mac-x64.dmg
+          cp Drive-Manifest-*-x64.exe Drive-Manifest-win-x64.exe
+          cp Drive-Manifest-*-x86_64.AppImage Drive-Manifest-linux-x86_64.AppImage
+          ls -la
       - id: notes
         run: echo "file=.github/release-notes$([ "$HAS_CERT" = true ] && echo -signed).md" >> "$GITHUB_OUTPUT"
       - uses: softprops/action-gh-release@v2

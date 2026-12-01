@@ -1,0 +1,245 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Drive Manifest: search every drive, even unplugged</title>
+  <meta name="description" content="Drive Manifest catalogs your external drives once, then lets you search, browse and compare them from your Mac, whether they're plugged in or sitting on a shelf. Built for filmmakers and photographers.">
+  <meta name="theme-color" content="#0f1013">
+  <link rel="icon" href="favicon.png" type="image/png">
+  <link rel="apple-touch-icon" href="apple-touch-icon.png">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Drive Manifest: search every drive, even unplugged">
+  <meta property="og:description" content="Catalog your drives once. Search footage, photos and projects across all of them, any time, with the drives on a shelf.">
+  <meta property="og:image" content="img/og.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="nav">
+    <div class="wrap nav-inner">
+      <a class="brand" href="#top" aria-label="Drive Manifest home">
+        <img src="img/icon.png" alt="" width="28" height="28">
+        <span>Drive Manifest</span>
+      </a>
+      <nav class="nav-links" aria-label="Sections">
+        <a href="#features">Features</a>
+        <a href="#backups">Backups</a>
+        <a href="#faq">FAQ</a>
+      </nav>
+      <a class="btn btn-small" href="#download">Download</a>
+    </div>
+  </header>
+
+  <main id="top">
+    <!-- Hero -->
+    <section class="hero">
+      <div class="wrap hero-copy">
+        <p class="eyebrow">For filmmakers, photographers and anyone with a shelf of drives</p>
+        <h1>Every drive you own.<br><span class="grad">Searchable, even unplugged.</span></h1>
+        <p class="lede">Drive Manifest catalogs your external drives once. After that you can search, browse and compare everything on them from your Mac, while the drives sit in a drawer.</p>
+        <div class="cta-row" id="download">
+          <a class="btn btn-primary dl" data-file="Drive-Manifest-mac-arm64.dmg" href="#releases">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16.4 12.6c0-2.3 1.9-3.4 2-3.5-1.1-1.6-2.8-1.8-3.4-1.8-1.4-.1-2.8.9-3.5.9-.7 0-1.9-.9-3.1-.8-1.6 0-3 .9-3.8 2.3-1.6 2.8-.4 7 1.2 9.3.8 1.1 1.7 2.4 2.9 2.3 1.2 0 1.6-.7 3-.7s1.8.7 3.1.7c1.3 0 2.1-1.1 2.8-2.3.9-1.3 1.3-2.6 1.3-2.6s-2.5-1-2.5-3.8zM14.2 5.8c.6-.8 1.1-1.9 1-3-.9 0-2.1.6-2.7 1.4-.6.7-1.1 1.8-1 2.9 1 .1 2.1-.5 2.7-1.3z"/></svg>
+            Download for Mac
+          </a>
+          <div class="cta-alt">
+            <a class="dl" data-file="Drive-Manifest-mac-arm64.dmg" href="#releases">Apple silicon</a>
+            <span aria-hidden="true">·</span>
+            <a class="dl" data-file="Drive-Manifest-mac-x64.dmg" href="#releases">Intel</a>
+            <span aria-hidden="true">·</span>
+            <a class="dl" data-file="Drive-Manifest-win-x64.exe" href="#releases">Windows</a>
+            <span aria-hidden="true">·</span>
+            <a class="dl" data-file="Drive-Manifest-linux-x86_64.AppImage" href="#releases">Linux</a>
+          </div>
+        </div>
+        <p class="fineprint">macOS 12 or later · Signed and notarized by Apple · Your catalogs never leave your computer</p>
+      </div>
+      <div class="wrap">
+        <figure class="window hero-shot">
+          <span class="lights" aria-hidden="true"><i></i><i></i><i></i></span>
+          <img src="img/search-grid.webp" srcset="img/search-grid.webp 1400w, img/search-grid@2x.webp 2800w" sizes="(max-width: 1240px) 100vw, 1200px"
+            width="1400" height="860" alt="Drive Manifest showing a grid of landscape photo previews from a drive, with camera, lens, exposure and GPS details for the selected photo. The sidebar lists five drives, three of them offline.">
+        </figure>
+      </div>
+    </section>
+
+    <!-- Three reasons -->
+    <section class="wrap trio" id="features">
+      <article>
+        <div class="ico"><svg viewBox="0 0 24 24"><path d="M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM21 21l-4.5-4.5"/></svg></div>
+        <h2>Search drives that aren't plugged in</h2>
+        <p>Scan a drive once. Its catalog stays on your Mac, so you can find any file in seconds and know exactly which drive to go and get.</p>
+      </article>
+      <article>
+        <div class="ico"><svg viewBox="0 0 24 24"><path d="M4 8h3l2-3h6l2 3h3v11H4zM12 11a3 3 0 1 0 0 6 3 3 0 0 0 0-6z"/></svg></div>
+        <h2>Built for footage and photos</h2>
+        <p>Search by camera, lens, ISO, aperture, date taken, GPS, duration, resolution and codec. Previews of every photo and clip, viewable offline.</p>
+      </article>
+      <article>
+        <div class="ico"><svg viewBox="0 0 24 24"><path d="M8 8h11v11H8zM5 16V5h11"/></svg></div>
+        <h2>Know what's backed up</h2>
+        <p>Compare two drives, find duplicates across all of them, and list the files that exist on only one drive, before that drive fails.</p>
+      </article>
+    </section>
+
+    <!-- Offline search -->
+    <section class="wrap feature">
+      <div class="feature-copy">
+        <p class="eyebrow">Offline search</p>
+        <h2>Find the clip first.<br>Then go get the drive.</h2>
+        <p>Every result shows which drive it's on and whether that drive is connected. Open it or show it in Finder when the drive is plugged in. When it isn't, you still get the folder, size, dates and every bit of metadata.</p>
+        <ul class="ticks">
+          <li>Searches every catalogued drive at once</li>
+          <li>Sort by name, size, date modified or date taken</li>
+          <li>Export any search to CSV</li>
+        </ul>
+      </div>
+      <figure class="window">
+        <span class="lights" aria-hidden="true"><i></i><i></i><i></i></span>
+        <img loading="lazy" src="img/search-offline.webp" srcset="img/search-offline.webp 1400w, img/search-offline@2x.webp 2800w" sizes="(max-width: 900px) 100vw, 720px"
+          width="1400" height="860" alt="A search for long Harbour Films video clips, listing results from an offline archive drive with codec, resolution, duration and frame rate.">
+      </figure>
+    </section>
+
+    <!-- Search language -->
+    <section class="wrap syntax-band">
+      <div class="syntax-copy">
+        <p class="eyebrow">Search the way you think</p>
+        <h2>Type what you remember.</h2>
+        <p>Combine plain words with filters. Drive Manifest reads the camera and file metadata when it scans, so a search like these takes seconds, across millions of files.</p>
+      </div>
+      <div class="queries" role="list">
+        <div role="listitem"><code>kind:raw camera:"x-t5" taken:2024-06</code><span>Every Fuji RAW from June 2024</span></div>
+        <div role="listitem"><code>kind:video codec:prores duration:&gt;300</code><span>ProRes clips over five minutes</span></div>
+        <div role="listitem"><code>lens:35mm iso:&gt;3200</code><span>Low-light shots on a 35mm</span></div>
+        <div role="listitem"><code>ext:prproj,aep in:"client work"</code><span>Project files in a folder</span></div>
+        <div role="listitem"><code>size:&gt;10gb drive:archive</code><span>The biggest files on one drive</span></div>
+        <div role="listitem"><code>has:gps -ext:xmp</code><span>Geotagged, skipping sidecars</span></div>
+      </div>
+    </section>
+
+    <!-- Overview -->
+    <section class="wrap feature reverse">
+      <div class="feature-copy">
+        <p class="eyebrow">Drive overview</p>
+        <h2>What's on that drive, at a glance.</h2>
+        <p>See each drive's file types by size, the cameras and lenses that filled it, files by year, and how much space was free at the last scan. Add notes about where it lives or which client it belongs to.</p>
+        <ul class="ticks">
+          <li>Browse the full folder tree offline, with folder sizes</li>
+          <li>Click a camera, lens or file type to search for it</li>
+        </ul>
+      </div>
+      <figure class="window">
+        <span class="lights" aria-hidden="true"><i></i><i></i><i></i></span>
+        <img loading="lazy" src="img/overview.webp" srcset="img/overview.webp 1400w, img/overview@2x.webp 2800w" sizes="(max-width: 900px) 100vw, 720px"
+          width="1400" height="860" alt="Overview of an offline 24 TB archive drive with 1.8 million files: a breakdown by file type, the cameras and lenses used, and files by year.">
+      </figure>
+    </section>
+
+    <!-- Backups -->
+    <section class="wrap backups" id="backups">
+      <div class="center-copy">
+        <p class="eyebrow">Backups</p>
+        <h2>Is your backup actually complete?</h2>
+        <p>Compare an archive with its backup and see exactly what's missing, matched by folder and name, or by name and size when the backup was reorganised. Or ask the bigger question: which files exist on only one drive?</p>
+      </div>
+      <div class="pair">
+        <figure class="window">
+          <span class="lights" aria-hidden="true"><i></i><i></i><i></i></span>
+          <img loading="lazy" src="img/compare.webp" srcset="img/compare.webp 1400w, img/compare@2x.webp 2800w" sizes="(max-width: 900px) 100vw, 580px"
+            width="1400" height="860" alt="Comparing an archive drive with its backup: 42,524 files only on the archive, 3,809 only on the backup, and 1.75 million on both.">
+          <figcaption>Compare any two drives</figcaption>
+        </figure>
+        <figure class="window">
+          <span class="lights" aria-hidden="true"><i></i><i></i><i></i></span>
+          <img loading="lazy" src="img/copies.webp" srcset="img/copies.webp 1400w, img/copies@2x.webp 2800w" sizes="(max-width: 900px) 100vw, 580px"
+            width="1400" height="860" alt="The Copies and backups view listing 10,170 files that exist on only one drive, largest first.">
+          <figcaption>Find files with no second copy</figcaption>
+        </figure>
+      </div>
+    </section>
+
+    <!-- Auto update -->
+    <section class="wrap feature">
+      <div class="feature-copy">
+        <p class="eyebrow">Always up to date</p>
+        <h2>Plug a drive in. It's already updating.</h2>
+        <p>When a catalogued drive is connected, Drive Manifest rescans it in the background and tells you what changed. Unchanged files are skipped, so updates are quick. Catalog several drives at once, each with its own settings.</p>
+        <ul class="ticks">
+          <li>Recognises drives even if they mount under a new name</li>
+          <li>Previews and metadata on or off, per drive</li>
+          <li>Pull a drive out mid-scan and the previous catalog is kept</li>
+        </ul>
+      </div>
+      <figure class="window">
+        <span class="lights" aria-hidden="true"><i></i><i></i><i></i></span>
+        <img loading="lazy" src="img/add-drives.webp" srcset="img/add-drives.webp 1400w, img/add-drives@2x.webp 2800w" sizes="(max-width: 900px) 100vw, 720px"
+          width="1400" height="860" alt="The Catalog drives window with two connected drives ticked, each with its own options for metadata, previews, automatic updates and hidden files.">
+      </figure>
+    </section>
+
+    <!-- Numbers -->
+    <section class="wrap stats">
+      <div><strong>10M+</strong><span>files per drive, tested</span></div>
+      <div><strong>Seconds</strong><span>to search millions of files</span></div>
+      <div><strong>0</strong><span>bytes uploaded. Catalogs stay on your Mac</span></div>
+      <div><strong>1</strong><span>tiny hidden ID file is all it writes to a drive</span></div>
+    </section>
+
+    <!-- FAQ -->
+    <section class="wrap faq" id="faq">
+      <h2>Questions</h2>
+      <details>
+        <summary>Does Drive Manifest upload my files or catalogs anywhere?</summary>
+        <p>No. Everything stays on your computer. The app doesn't need an internet connection and doesn't send your file names, metadata or previews anywhere.</p>
+      </details>
+      <details>
+        <summary>What does it write to my drives?</summary>
+        <p>One tiny hidden file, <code>.drive-manifest-id</code>, at the top of each drive, so the app can recognise the drive the next time it's plugged in. It never changes, moves or deletes your files.</p>
+      </details>
+      <details>
+        <summary>Which drives does it work with?</summary>
+        <p>Any drive or folder your Mac can open: SSDs, hard drives, RAIDs and card readers. You can also catalog your Mac's startup disk. Give Drive Manifest Full Disk Access in System Settings › Privacy &amp; Security so it can read every folder.</p>
+      </details>
+      <details>
+        <summary>How big a drive can it handle?</summary>
+        <p>Catalogs are stored as databases on disk, so there's no practical size limit. We test with 10 million files on a single drive. A catalog takes roughly 140 MB per million files, plus space for previews if you turn them on.</p>
+      </details>
+      <details>
+        <summary>Which file types get metadata and previews?</summary>
+        <p>Photos (JPEG, HEIC, PNG, TIFF and most camera RAW formats) get camera, lens, exposure, date and GPS details, plus a preview. Videos get a preview, and if the free <a href="https://ffmpeg.org" rel="noopener">ffmpeg</a> tools are installed, duration, resolution, frame rate and codec as well.</p>
+      </details>
+      <details>
+        <summary>Does it run on Windows or Linux?</summary>
+        <p>Yes, there are Windows and Linux versions too. The Mac version is signed and notarized by Apple.</p>
+      </details>
+    </section>
+
+    <!-- Final CTA -->
+    <section class="final">
+      <div class="wrap">
+        <img src="img/icon.png" alt="" width="88" height="88">
+        <h2>Stop plugging in drives to look for things.</h2>
+        <a class="btn btn-primary dl" data-file="Drive-Manifest-mac-arm64.dmg" href="#releases">Download for Mac</a>
+        <p class="fineprint">Also for <a class="dl" data-file="Drive-Manifest-mac-x64.dmg" href="#releases">Intel Macs</a>, <a class="dl" data-file="Drive-Manifest-win-x64.exe" href="#releases">Windows</a> and <a class="dl" data-file="Drive-Manifest-linux-x86_64.AppImage" href="#releases">Linux</a>.</p>
+      </div>
+    </section>
+  </main>
+
+  <footer class="foot">
+    <div class="wrap foot-inner">
+      <span>© 2026 Pew Pew Studio</span>
+      <span>Drive Manifest</span>
+    </div>
+  </footer>
+
+  <script>
+    // Where the installers are downloaded from. Every download link on the page uses this.
+    var DOWNLOAD_BASE = 'https://github.com/razzytee/drive-manifest/releases/latest/download/';
+    var RELEASES_PAGE = 'https://github.com/razzytee/drive-manifest/releases/latest';
+    document.querySelectorAll('a.dl').forEach(function (a) { a.href = DOWNLOAD_BASE + a.dataset.file; });
+    document.querySelectorAll('a[href="#releases"]').forEach(function (a) { a.href = RELEASES_PAGE; });
+  </script>
+</body>
+</html>
