@@ -277,3 +277,11 @@ dl.meta dd { margin: 0; word-break: break-word; }
 dl.meta.log-details { margin: 2px 20px 12px 38px; grid-template-columns: 90px 1fr; }
 .pre { white-space: pre-wrap; font-size: 11px; }
 .notice.migrate { top: auto; bottom: 20px; right: 20px; padding-right: 16px; }
+
+.vol { align-items: flex-start; }
+.vol > input[type=checkbox] { margin-top: 6px; }
+.vol-size { margin-top: 4px; white-space: nowrap; }
+.vol-opts { display: none; flex-wrap: wrap; gap: 4px 14px; margin: 8px 0 2px; }
+.vol.on .vol-opts { display: flex; }
+.vol-opt { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; color: var(--muted); cursor: default; }
+.vol-opt input { margin: 0; }

@@ -913,19 +913,27 @@ function prompt(title, label, value) {
 
 const baseName = (p) => p.split(/[\\/]/).filter(Boolean).pop() || p;
 
+// The scan options shown under each drive in the add-drives window.
+const DRIVE_OPTIONS = [
+  ['metadata', 'Photo & video metadata', 'Camera, lens, exposure, GPS, duration, resolution.'],
+  ['previews', 'Previews', 'Small thumbnails you can see offline.'],
+  ['autoRescan', 'Update automatically', 'Rescan in the background whenever this drive is plugged in.'],
+  ['hidden', 'Hidden files', 'Include dot-files and folders. System folders are always skipped.'],
+];
+
 async function openAddDrive(preselect) {
   if (!preselect || typeof preselect.path !== 'string') preselect = null;
   if (state.scanning) return toast('A scan is already running.', true);
   const vols = await shelf.volumes();
+  // Catalogued drives and folders that are connected but aren't a volume (e.g. a folder on the startup disk).
+  for (const d of state.drives) {
+    if (d.online && !vols.some((v) => v.path === d.rootPath || v.knownId === d.id)) vols.push({ path: d.rootPath, name: d.name, knownId: d.id });
+  }
   modal((m, close) => {
-    const meta = el('input', { type: 'checkbox', checked: true });
-    const prev = el('input', { type: 'checkbox', checked: true });
-    const hid = el('input', { type: 'checkbox' });
-    const auto = el('input', { type: 'checkbox', checked: true });
     const start = el('button', { class: 'btn primary', disabled: true }, 'Scan');
     const volList = el('div', { class: 'vol-list' });
     const allBox = el('input', { type: 'checkbox', title: 'Select all' });
-    const rows = []; // { path, knownId, box, name }
+    const rows = []; // { path, knownId, box, name, opts, row }
 
     const update = () => {
       const n = rows.filter((r) => r.box.checked).length;
@@ -941,28 +949,54 @@ async function openAddDrive(preselect) {
       const existing = rows.find((r) => r.path === v.path);
       if (existing) { existing.box.checked = true; update(); return; }
       const known = v.knownId && driveById(v.knownId);
-      const box = el('input', { type: 'checkbox', checked, onchange: update });
+      const box = el('input', { type: 'checkbox', checked, onchange: update, 'aria-label': `Scan ${v.name}` });
       const name = el('input', { class: 'input vol-name', value: known ? known.name : v.name, title: 'Name in Drive Manifest', spellcheck: 'false' });
-      const row = el('label', { class: 'vol' },
-        box,
-        el('div', { class: 'grow' },
-          name,
-          el('div', { class: 'sub' }, v.path,
-            v.startup ? el('span', { class: 'tag', style: { marginLeft: '8px' }, title: 'This Mac’s internal disk. System folders and other drives are skipped.' }, 'startup disk') : null,
-            known ? el('span', { class: 'tag', style: { marginLeft: '8px' } }, 'catalogued · will update') : null)),
-        v.capacity ? el('span', { class: 'num muted' }, `${fmtBytes(v.capacity - v.free)} / ${fmtBytes(v.capacity)}`) : null);
-      // Typing a name means you want this drive.
-      name.addEventListener('input', () => { if (!box.checked) { box.checked = true; update(); } });
-      rows.push({ path: v.path, knownId: known ? v.knownId : null, box, name, row });
+      // A drive catalogued before starts with its own saved settings.
+      const saved = known ? driveOpts(known) : { ...OPTION_DEFAULTS };
+      const opts = {};
+      const optRow = el('div', { class: 'vol-opts' }, DRIVE_OPTIONS.map(([key, label, hint]) => {
+        opts[key] = el('input', { type: 'checkbox', checked: saved[key] });
+        const tip = key === 'previews' && !state.info.ffmpeg ? `${hint} Install ffmpeg for video previews.` : hint;
+        return el('label', { class: 'vol-opt', title: tip }, opts[key], label);
+      }));
+      const row = el('div', {
+        class: 'vol',
+        // Clicking anywhere on the row that isn't a control ticks it.
+        onclick: (e) => {
+          if (e.target.closest('input, label, button')) return;
+          box.checked = !box.checked;
+          update();
+        },
+      },
+      box,
+      el('div', { class: 'grow' },
+        name,
+        el('div', { class: 'sub' }, v.path,
+          v.startup ? el('span', { class: 'tag', style: { marginLeft: '8px' }, title: 'This Mac’s internal disk. System folders and other drives are skipped.' }, 'startup disk') : null,
+          known ? el('span', { class: 'tag', style: { marginLeft: '8px' } }, 'catalogued · will update') : null),
+        optRow),
+      v.capacity ? el('span', { class: 'num muted vol-size' }, `${fmtBytes(v.capacity - v.free)} / ${fmtBytes(v.capacity)}`) : null);
+      // Typing a name or changing an option means you want this drive.
+      const want = () => { if (!box.checked) { box.checked = true; update(); } };
+      name.addEventListener('input', want);
+      optRow.addEventListener('change', want);
+      rows.push({ path: v.path, knownId: known ? v.knownId : null, box, name, opts, row });
       volList.append(row);
       update();
     };
-    for (const v of vols) addRow(v, !!(preselect && preselect.path === v.path));
+    // Drives already in the library come first and start ticked, as does a drive picked from the "new drive" prompt.
+    const isKnown = (v) => !!(v.knownId && driveById(v.knownId));
+    vols.sort((a, b) => isKnown(b) - isKnown(a));
+    for (const v of vols) addRow(v, !!(v.knownId && driveById(v.knownId)) || !!(preselect && preselect.path === v.path));
     if (preselect && !vols.some((v) => v.path === preselect.path)) addRow(preselect, true);
 
     start.onclick = () => {
-      const opts = { metadata: meta.checked, previews: prev.checked, hidden: hid.checked, autoRescan: auto.checked };
-      const jobs = rows.filter((r) => r.box.checked).map((r) => ({ root: r.path, name: r.name.value.trim() || baseName(r.path), id: r.knownId || undefined, ...opts }));
+      const jobs = rows.filter((r) => r.box.checked).map((r) => ({
+        root: r.path,
+        name: r.name.value.trim() || baseName(r.path),
+        id: r.knownId || undefined,
+        ...Object.fromEntries(Object.entries(r.opts).map(([k, input]) => [k, input.checked])),
+      }));
       close();
       startScan(jobs);
     };
@@ -981,13 +1015,7 @@ async function openAddDrive(preselect) {
             if (nv) nv.remove();
             addRow({ path: p, name: baseName(p) }, true);
           },
-        }, icon('folder'), 'Add a folder…'),
-        el('div', { class: 'insp-section' }, 'For these drives'),
-        el('label', { class: 'check' }, meta, el('span', null, 'Read photo & video metadata', el('small', null, 'Camera, lens, exposure, GPS, duration, resolution.'))),
-        el('label', { class: 'check' }, prev, el('span', null, 'Save previews', el('small', null, `Small thumbnails you can see offline.${state.info.ffmpeg ? '' : ' Install ffmpeg for video previews.'}`))),
-        el('label', { class: 'check' }, auto, el('span', null, 'Update automatically when connected', el('small', null, 'Rescans in the background whenever you plug it in.'))),
-        el('label', { class: 'check' }, hid, el('span', null, 'Include hidden files')),
-        el('p', { class: 'faint', style: { fontSize: '11.5px' } }, 'You can change these per drive later.')),
+        }, icon('folder'), 'Add a folder…')),
       el('footer', null, el('button', { class: 'btn', onclick: close }, 'Cancel'), start));
   });
 }
