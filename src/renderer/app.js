@@ -101,6 +101,10 @@ function fmtElapsed(ms) {
 const fmtExp = (e) => (e == null ? null : e >= 1 ? `${e}s` : `1/${Math.round(1 / e)}s`);
 // Many makers repeat the brand in the model ("Canon" + "Canon EOS R5"); show it once.
 function cameraLabel(x) {
+  if (x.alias) {
+    const brand = x.make && /^sony$/i.test(x.make) ? 'Sony' : x.make;
+    return `${brand ? `${brand} ` : ''}${x.alias}${x.model ? ` (${x.model})` : ''}`;
+  }
   if (!x.make) return x.model || null;
   if (!x.model) return x.make;
   return x.model.toLowerCase().startsWith(x.make.toLowerCase().split(' ')[0]) ? x.model : `${x.make} ${x.model}`;

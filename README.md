@@ -8,7 +8,7 @@ Catalog your drives once, then search and browse them offline. A desktop app (ma
 
 - **Catalog drives.** Tick any number of connected drives, including the Mac's startup disk, or add any folder. Drive Manifest records every file's path, size and dates, along with:
   - photo metadata: camera, lens, ISO, aperture, shutter, focal length, date taken, GPS
-  - video metadata: duration, resolution, frame rate, codec, recording date
+  - video metadata: duration, resolution, frame rate, codec, recording date, read directly from MP4/MOV (no ffmpeg needed), plus camera and lens from Sony's clip metadata
   - small JPEG previews
 - **No size limit.** Each catalog is a SQLite database on disk, written while the scan runs. Memory use stays flat whatever the drive's size. Tested with 10 million files: the catalog is 1.4 GB on disk and a search takes about 4 seconds.
 - **Search everything, plugged in or not.** Search all your drives at once with free text, wildcards (`*.braw`), and filters:
@@ -50,7 +50,7 @@ npm install
 npm start
 ```
 
-Optional: install **ffmpeg** (it includes ffprobe) for video metadata, and for video previews on Linux.
+Optional: install **ffmpeg** (it includes ffprobe) for metadata from video formats other than MP4/MOV (e.g. MXF), and for video previews on Linux.
 
 ## Build the installer
 

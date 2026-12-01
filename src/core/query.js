@@ -4,6 +4,7 @@ const fs = require('fs');
 const path = require('path');
 const { DatabaseSync } = require('node:sqlite');
 const { open, rowToFile } = require('./db');
+const { cameraAlias, modelCodesMatching } = require('./cameras');
 
 // ---------- parsing helpers ----------
 
@@ -81,7 +82,7 @@ function dateSql(col, v) {
 
 const KIND_ALIASES = { photo: 'image', photos: 'image', images: 'image', picture: 'image', videos: 'video', movie: 'video', footage: 'video', doc: 'document', docs: 'document', music: 'audio', sound: 'audio', raws: 'raw' };
 const NUMERIC = { iso: 'iso', f: 'f', aperture: 'f', width: 'w', height: 'h' };
-const TEXT = { make: 'make', model: 'model', lens: 'lens', codec: 'codec' };
+const TEXT = { make: 'make', lens: 'lens', codec: 'codec' };
 
 /**
  * Compile a query string into SQL. Returns { where, params, driveOk, errors, empty }.
@@ -122,10 +123,16 @@ function compileQuery(q) {
         driveTests.push((name) => name.toLowerCase().includes(needle) !== t.neg);
         continue;
       }
-      case 'camera':
-        r = [`${CAMERA} LIKE ? ESCAPE '\\'`, [contains(v)]];
+      case 'camera': case 'model': {
+        // Also match model codes whose friendly name fits, e.g. "a7siii" finds ILCE-7SM3.
+        const col = t.field === 'camera' ? CAMERA : 'model';
+        const codes = modelCodesMatching(v);
+        r = codes.length
+          ? [`(${col} LIKE ? ESCAPE '\\' OR upper(model) IN (${codes.map(() => '?').join(', ')}))`, [contains(v), ...codes]]
+          : [`${col} LIKE ? ESCAPE '\\'`, [contains(v)]];
         break;
-      case 'make': case 'model': case 'lens': case 'codec':
+      }
+      case 'make': case 'lens': case 'codec':
         r = [`${TEXT[t.field]} LIKE ? ESCAPE '\\'`, [contains(v)]];
         break;
       case 'iso': case 'f': case 'aperture': case 'width': case 'height':
@@ -192,10 +199,30 @@ const MERGE = {
   path: (a, b) => cmpStr(a.p, b.p),
 };
 
-const CAMERA_LABEL = `CASE
-  WHEN make IS NULL THEN model WHEN model IS NULL THEN make
-  WHEN lower(model) LIKE lower(substr(make, 1, instr(make || ' ', ' ') - 1)) || '%' THEN model
-  ELSE make || ' ' || model END`;
+
+/** "Sony a7S III" for a Sony ILCE-7SM3; otherwise the make and model without the brand repeated. */
+function cameraName(make, model) {
+  const alias = cameraAlias(model);
+  const brand = make && /^sony$/i.test(make) ? 'Sony' : make;
+  if (alias) return brand ? `${brand} ${alias}` : alias;
+  if (!make) return model;
+  if (!model) return make;
+  return model.toLowerCase().startsWith(make.toLowerCase().split(' ')[0]) ? model : `${make} ${model}`;
+}
+
+/** Top cameras on a drive, by number of files, with friendly names. */
+function cameraRows(db) {
+  const merged = new Map();
+  const rows = db.prepare('SELECT make, model, count(*) AS count, sum(s) AS bytes FROM files WHERE make IS NOT NULL OR model IS NOT NULL GROUP BY make, model').all();
+  for (const r of rows) {
+    const key = cameraName(r.make, r.model);
+    const e = merged.get(key) || { key, count: 0, bytes: 0 };
+    e.count += r.count;
+    e.bytes += r.bytes;
+    merged.set(key, e);
+  }
+  return [...merged.values()].sort((a, b) => b.count - a.count).slice(0, 8);
+}
 
 // ---------- engine ----------
 
@@ -292,7 +319,7 @@ class QueryEngine {
     if (!db) return { exts: [], cameras: [], lenses: [], years: [], errors: [] };
     return {
       exts: db.prepare(`SELECT coalesce(ext, '(none)') AS key, count(*) AS count, sum(s) AS bytes FROM files GROUP BY 1 ORDER BY bytes DESC LIMIT 12`).all(),
-      cameras: db.prepare(`SELECT ${CAMERA_LABEL} AS key, count(*) AS count, sum(s) AS bytes FROM files WHERE make IS NOT NULL OR model IS NOT NULL GROUP BY 1 ORDER BY count DESC LIMIT 8`).all(),
+      cameras: cameraRows(db),
       lenses: db.prepare('SELECT lens AS key, count(*) AS count, sum(s) AS bytes FROM files WHERE lens IS NOT NULL GROUP BY 1 ORDER BY count DESC LIMIT 8').all(),
       years: db.prepare(`SELECT strftime('%Y', coalesce(date, m) / 1000, 'unixepoch', 'localtime') AS key, count(*) AS count, sum(s) AS bytes
         FROM files WHERE coalesce(date, m) IS NOT NULL GROUP BY 1 ORDER BY 1`).all(),
@@ -407,4 +434,4 @@ class QueryEngine {
   }
 }
 
-module.exports = { QueryEngine, compileQuery, parseSize, parseDateRange, tokenize };
+module.exports = { QueryEngine, compileQuery, parseSize, parseDateRange, tokenize, cameraName };

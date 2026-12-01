@@ -6,7 +6,7 @@ const path = require('path');
 const { pathToFileURL } = require('url');
 const exifr = require('exifr');
 const { Store } = require('./core/store');
-const { scanDrive } = require('./core/scanner');
+const { scanDrive, META_VERSION } = require('./core/scanner');
 const { QueryClient } = require('./core/query-client');
 const { Log } = require('./core/log');
 const media = require('./core/media');
@@ -363,7 +363,7 @@ async function doScan({ root, name, id, metadata, previews, hidden, autoRescan, 
     send('scan-progress', { id, background, phase: 'finish', files: scan.fileCount, bytes: scan.bytes });
     if (previous) previous.close();
     await q('close', id); // release the old catalog so it can be replaced
-    writer.commit({ fileCount: scan.fileCount, bytes: scan.bytes });
+    writer.commit({ fileCount: scan.fileCount, bytes: scan.bytes, metaVersion: options.metadata ? META_VERSION : undefined });
     await store.finishCatalog(drive);
     const diff = scan.diff;
     log.info('scan', `${label}: ${scan.fileCount.toLocaleString()} files, ${Math.round((Date.now() - started) / 1000)}s`, {

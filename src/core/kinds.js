@@ -3,8 +3,8 @@ const path = require('path');
 
 const GROUPS = {
   image: ['jpg', 'jpeg', 'png', 'gif', 'webp', 'bmp', 'tif', 'tiff', 'heic', 'heif', 'avif', 'psd', 'svg'],
-  raw: ['cr2', 'cr3', 'crw', 'nef', 'nrw', 'arw', 'srf', 'sr2', 'dng', 'raf', 'orf', 'rw2', 'pef', 'srw', 'x3f', '3fr', 'iiq', 'erf', 'mrw'],
-  video: ['mp4', 'mov', 'm4v', 'avi', 'mkv', 'mts', 'm2ts', 'mxf', 'webm', 'wmv', 'flv', 'mpg', 'mpeg', '3gp', 'r3d', 'braw', 'insv', 'lrv'],
+  raw: ['cr2', 'cr3', 'crw', 'nef', 'nrw', 'arw', 'srf', 'sr2', 'dng', 'raf', 'orf', 'rw2', 'pef', 'srw', 'x3f', '3fr', 'iiq', 'erf', 'mrw', 'gpr'],
+  video: ['mp4', 'mov', 'm4v', 'avi', 'mkv', 'mts', 'm2ts', 'mxf', 'webm', 'wmv', 'flv', 'mpg', 'mpeg', '3gp', 'r3d', 'braw', 'insv', 'lrv', 'crm'],
   audio: ['wav', 'mp3', 'aac', 'm4a', 'flac', 'aif', 'aiff', 'ogg', 'opus', 'wma', 'bwf'],
   document: ['pdf', 'doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx', 'txt', 'md', 'rtf', 'pages', 'numbers', 'key', 'csv', 'odt', 'ods', 'epub'],
   project: ['prproj', 'aep', 'drp', 'fcpxml', 'fcpbundle', 'veg', 'lrcat', 'cocatalog', 'blend', 'c4d', 'ai', 'indd', 'xmp', 'sesx', 'als', 'logicx', 'ptx'],

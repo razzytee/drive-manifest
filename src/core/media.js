@@ -3,6 +3,7 @@
 const fs = require('fs');
 const path = require('path');
 const { execFile } = require('child_process');
+const { readMp4 } = require('./mp4');
 
 const EXTRA_DIRS = ['/opt/homebrew/bin', '/usr/local/bin', '/usr/bin', 'C:\\ffmpeg\\bin'];
 
@@ -33,8 +34,8 @@ function run(bin, args, { timeout = 15000, encoding = 'utf8' } = {}) {
   });
 }
 
-/** Duration, resolution, codec, frame rate and creation time for a video file. */
-async function probeVideo(file) {
+/** Duration, resolution, codec, frame rate and creation time for a video file, via ffprobe. */
+async function ffprobeVideo(file) {
   if (!FFPROBE) return null;
   const out = await run(FFPROBE, ['-v', 'error', '-print_format', 'json', '-show_format', '-show_streams', file]);
   const j = JSON.parse(out);
@@ -57,6 +58,21 @@ async function probeVideo(file) {
   const model = tags['com.apple.quicktime.model'] || tags.model;
   if (make) x.make = make;
   if (model) x.model = model;
+  return Object.keys(x).length ? x : null;
+}
+
+// Container formats the built-in reader understands (ISO base media / QuickTime).
+const MP4_LIKE = /\.(mp4|mov|m4v|3gp|insv|lrv|crm)$/i;
+
+/**
+ * Metadata for a video: read straight from MP4/MOV files (no ffmpeg needed, includes Sony camera
+ * details); ffprobe, when installed, fills in anything missing and covers other formats such as MXF.
+ */
+async function probeVideo(file) {
+  const own = MP4_LIKE.test(file) ? await readMp4(file).catch(() => null) : null;
+  const complete = own && own.dur != null && own.w && own.codec;
+  const ff = FFPROBE && !complete ? await ffprobeVideo(file).catch(() => null) : null;
+  const x = { ...(ff || {}), ...(own || {}) };
   return Object.keys(x).length ? x : null;
 }
 

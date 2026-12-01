@@ -5,7 +5,7 @@ The App Store version is built from the same code as the direct download. It run
 - **Drives are chosen in the macOS picker.** Each drive is picked once and the app remembers it, so rescans, automatic updates, Open and Show in Finder keep working after unplugging and plugging back in.
 - **No startup-disk option.** The sandbox can't read the whole disk. Folders on it can still be chosen in the picker.
 - **No "new drive connected" prompt.** The sandbox can't see which drives are mounted.
-- **No video duration, codec or frame rate.** The sandbox can't run ffmpeg. Video previews still work, because macOS makes them.
+- **No ffmpeg.** The sandbox can't run it. MP4 and MOV video still gets full details (read directly), so this only affects other formats such as MXF.
 
 Everything else is identical.
 

@@ -5,7 +5,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const zlib = require('zlib');
-const { scanDrive } = require('../src/core/scanner');
+const { scanDrive, META_VERSION } = require('../src/core/scanner');
 const { Store } = require('../src/core/store');
 const { QueryEngine, compileQuery, parseSize } = require('../src/core/query');
 const { Log } = require('../src/core/log');
@@ -63,7 +63,7 @@ async function catalog(root, { id, name, previous = true, ...opts } = {}) {
     });
     if (prev) prev.close();
     if (engine) engine.close(id);
-    writer.commit({});
+    writer.commit({ metaVersion: META_VERSION });
     await store.finishCatalog({ id, name: name || path.basename(root), rootPath: root, scannedAt: Date.now(), fileCount: scan.fileCount, bytes: scan.bytes });
     return { id, scan };
   } catch (e) {
@@ -189,7 +189,7 @@ test('duplicates and single-copy files', () => {
 
 test('drive stats', () => {
   const st = engine.stats(A);
-  assert.deepStrictEqual(st.cameras.map((c) => c.key), ['SONY ILCE-7M4']);
+  assert.deepStrictEqual(st.cameras.map((c) => c.key), ['Sony a7 IV']);
   assert.ok(st.exts.find((e) => e.key === 'mp4'));
   assert.ok(st.years.length >= 1);
 });
@@ -365,4 +365,100 @@ test('a drive given as a link is scanned at its real path, so skip rules apply',
   const sink = arraySink();
   await scanDrive({ root: link, sink, skip: [path.join(fs.realpathSync(real), 'dev')] });
   assert.deepStrictEqual(sink.out.files.map((f) => f.p), ['Users/me/a.txt']);
+});
+
+// ---------- video metadata without ffmpeg ----------
+
+const SONY_XML = (model, lens) => `<?xml version="1.0" encoding="UTF-8"?><NonRealTimeMeta xmlns="urn:schemas-professionalDisc:nonRealTimeMeta:ver.2.20"><CreationDate value="2024-03-09T17:45:12+00:00"/><VideoFormat><VideoFrame videoCodec="AVC_3840_2160_HP@L51" captureFps="119.88p" formatFps="23.98p"/></VideoFormat><Device manufacturer="Sony" modelName="${model}" serialNo="1"/><Lens modelName="${lens}"/></NonRealTimeMeta>`;
+
+/** A copy of the fixture clip with Sony's XML appended in a top-level uuid box, as XAVC files carry it. */
+function sonyClip(dir, name, model, lens) {
+  const file = path.join(dir, name);
+  fs.copyFileSync(path.join(FIX, 'clip.mp4'), file);
+  const body = Buffer.concat([Buffer.alloc(16), Buffer.from(SONY_XML(model, lens))]);
+  const head = Buffer.alloc(8);
+  head.writeUInt32BE(8 + body.length, 0);
+  head.write('uuid', 4, 'latin1');
+  fs.appendFileSync(file, Buffer.concat([head, body]));
+  return file;
+}
+
+test('MP4/MOV files are read directly, including Sony camera details (embedded and sidecar)', async () => {
+  const { readMp4 } = require('../src/core/mp4');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'shelf-mp4-'));
+  const plain = await readMp4(path.join(FIX, 'clip.mp4'));
+  assert.deepStrictEqual([plain.dur, plain.w, plain.h, plain.codec, plain.fps], [3, 320, 240, 'h264', 24]);
+
+  const fx6 = await readMp4(sonyClip(dir, 'C0001.MP4', 'ILME-FX6V', 'FE 24-70mm F2.8 GM II'));
+  assert.strictEqual(fx6.make, 'Sony');
+  assert.strictEqual(fx6.model, 'ILME-FX6V');
+  assert.strictEqual(fx6.lens, 'FE 24-70mm F2.8 GM II');
+  assert.strictEqual(fx6.date, Date.parse('2024-03-09T17:45:12Z'));
+  assert.strictEqual(fx6.dur, 3, 'still reads the clip itself');
+
+  fs.copyFileSync(path.join(FIX, 'clip.mp4'), path.join(dir, 'C0002.MP4'));
+  fs.writeFileSync(path.join(dir, 'C0002M01.XML'), SONY_XML('ILCE-7SM3', 'FE 35mm F1.4 GM'));
+  const a7s3 = await readMp4(path.join(dir, 'C0002.MP4'));
+  assert.deepStrictEqual([a7s3.model, a7s3.lens], ['ILCE-7SM3', 'FE 35mm F1.4 GM']);
+
+  fs.writeFileSync(path.join(dir, 'notes.mp4'), 'not really a video');
+  assert.strictEqual(await readMp4(path.join(dir, 'notes.mp4')), null);
+});
+
+test('ProRes and Apple camera tags are read without ffmpeg', { skip: !media.hasFfmpeg && 'needs ffmpeg to make the test files' }, async () => {
+  const { readMp4 } = require('../src/core/mp4');
+  const { execFileSync } = require('child_process');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'shelf-mov-'));
+  const ff = (...args) => execFileSync('ffmpeg', ['-loglevel', 'error', '-y', '-f', 'lavfi', ...args]);
+  ff('-i', 'testsrc2=duration=1:size=1920x1080:rate=50', '-c:v', 'prores_ks', '-profile:v', '3', '-pix_fmt', 'yuv422p10le', path.join(dir, 'hq.mov'));
+  ff('-i', 'testsrc2=duration=2:size=1280x720:rate=24000/1001', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-movflags', '+faststart+use_metadata_tags',
+    '-metadata', 'com.apple.quicktime.make=Apple', '-metadata', 'com.apple.quicktime.model=iPhone 15 Pro', path.join(dir, 'phone.mov'));
+  const hq = await readMp4(path.join(dir, 'hq.mov'));
+  assert.deepStrictEqual([hq.codec, hq.w, hq.h, hq.fps, hq.dur], ['prores 422 hq', 1920, 1080, 50, 1]);
+  const phone = await readMp4(path.join(dir, 'phone.mov'));
+  assert.deepStrictEqual([phone.make, phone.model, phone.fps], ['Apple', 'iPhone 15 Pro', 23.98]);
+});
+
+test('camera search understands friendly names for model codes', async () => {
+  const { modelCodesMatching, norm } = require('../src/core/cameras');
+  assert.strictEqual(norm('α7S III'), 'a7s3');
+  assert.strictEqual(norm('Sony a7siii'), 'a7s3');
+  assert.ok(modelCodesMatching('a7siii').includes('ILCE-7SM3'));
+  assert.ok(modelCodesMatching('a7s3').includes('ILCE-7SM3'));
+  assert.ok(!modelCodesMatching('a7s3').includes('ILCE-7SM2'));
+  assert.ok(modelCodesMatching('fx6').includes('ILME-FX6V'));
+  assert.ok(modelCodesMatching('a7rv').includes('ILCE-7RM5'));
+
+  const footage = makeDrive({ 'Day 1/readme.txt': 'x' });
+  sonyClip(path.join(footage, 'Day 1'), 'C0001.MP4', 'ILME-FX6V', 'FE 24-70mm F2.8 GM II');
+  fs.copyFileSync(path.join(FIX, 'clip.mp4'), path.join(footage, 'Day 1', 'C0002.MP4'));
+  fs.writeFileSync(path.join(footage, 'Day 1', 'C0002M01.XML'), SONY_XML('ILCE-7SM3', 'FE 35mm F1.4 GM'));
+  fs.writeFileSync(path.join(footage, 'GOPR0001.GPR'), 'gopro raw');
+  const { id } = await catalog(footage, { name: 'Sony card', previews: false });
+  const find = (q) => engine.search(drives(), { query: `drive:"sony card" ${q}`, sort: 'path' }).items.map((i) => i.f.n);
+  assert.deepStrictEqual(find('camera:fx6'), ['C0001.MP4']);
+  assert.deepStrictEqual(find('camera:a7siii'), ['C0002.MP4']);
+  assert.deepStrictEqual(find('camera:"Sony a7S III"'), ['C0002.MP4']);
+  assert.deepStrictEqual(find('camera:sony kind:video'), ['C0001.MP4', 'C0002.MP4']);
+  assert.deepStrictEqual(find('lens:"24-70"'), ['C0001.MP4']);
+  assert.deepStrictEqual(find('kind:raw'), ['GOPR0001.GPR'], 'GoPro RAW counts as a RAW photo');
+  const clip = engine.search(drives(), { query: 'camera:fx6' }).items[0].f;
+  assert.strictEqual(clip.x.alias, 'FX6');
+  assert.deepStrictEqual(engine.stats(id).cameras.map((c) => c.key).sort(), ['Sony FX6', 'Sony a7S III']);
+});
+
+test('a rescan re-reads video metadata saved by an older version, even for unchanged clips', async () => {
+  const card = makeDrive({});
+  fs.copyFileSync(path.join(FIX, 'clip.mp4'), path.join(card, 'C0003.MP4'));
+  const id = store.newId();
+  // An old catalog: the clip was read without its Sony details, and no metadata version recorded.
+  const w = store.beginCatalog(id);
+  const st = fs.statSync(path.join(card, 'C0003.MP4'));
+  w.addDir('');
+  w.addFile({ p: 'C0003.MP4', s: st.size, m: Math.round(st.mtimeMs), k: 'video', x: { dur: 3 } });
+  w.commit({});
+  await store.finishCatalog({ id, name: 'Old card', rootPath: card, scannedAt: 1 });
+  fs.writeFileSync(path.join(card, 'C0003M01.XML'), SONY_XML('ILME-FX3', 'FE 20mm F1.8 G'));
+  await catalog(card, { id, name: 'Old card', previews: false, metadata: true });
+  assert.deepStrictEqual(engine.search(drives(), { query: 'camera:fx3' }).items.map((i) => i.f.n), ['C0003.MP4']);
 });

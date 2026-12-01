@@ -15,6 +15,10 @@ const SKIP_FILES = new Set(['.DS_Store', 'Thumbs.db', 'desktop.ini', '.shelf-vol
 const ORIENT = { 'Horizontal (normal)': 1, 'Mirror horizontal': 2, 'Rotate 180': 3, 'Mirror vertical': 4, 'Mirror horizontal and rotate 270 CW': 5, 'Rotate 90 CW': 6, 'Mirror horizontal and rotate 90 CW': 7, 'Rotate 270 CW': 8 };
 
 const EXIF_KINDS = new Set(['image', 'raw']);
+
+// Bump when the metadata we read for a kind of file improves, so a rescan reads those files again
+// even if they haven't changed. 2: videos read directly from MP4/MOV, plus Sony camera details.
+const META_VERSION = 2;
 const MEDIA_KINDS = new Set(['image', 'raw', 'video']);
 
 function thumbKey(relPath) {
@@ -134,6 +138,8 @@ async function scanDrive({
 
     const prev = previous ? previous.get(p) : undefined;
     const unchanged = prev && prev.s === f.s && prev.m === f.m;
+    // Video metadata from an older version of the app is read again.
+    const staleMeta = f.k === 'video' && (!previous || (previous.metaVersion || 1) < META_VERSION);
     if (prev) {
       matched++;
       if (!unchanged) changed++;
@@ -143,13 +149,13 @@ async function scanDrive({
 
     if (MEDIA_KINDS.has(f.k) && (metadata || previews)) {
       if (unchanged) {
-        if (metadata && prev.x) f.x = prev.x;
+        if (metadata && prev.x && !staleMeta) f.x = prev.x;
         if (previews && prev.t) {
           f.t = prev.t;
           if (prev.tr) f.tr = prev.tr;
         }
       }
-      if (metadata && !(unchanged && prev.x)) {
+      if (metadata && !(unchanged && prev.x && !staleMeta)) {
         if (EXIF_KINDS.has(f.k)) {
           const x = await readExif(abs);
           if (x) f.x = x;
@@ -253,4 +259,4 @@ async function scanDrive({
   return { fileCount, dirCount, bytes, kinds, errorCount, diff };
 }
 
-module.exports = { scanDrive, arraySink, thumbKey, readExif };
+module.exports = { scanDrive, arraySink, thumbKey, readExif, META_VERSION };

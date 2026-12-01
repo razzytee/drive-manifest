@@ -4,6 +4,7 @@
 const fs = require('fs');
 const path = require('path');
 const { DatabaseSync } = require('node:sqlite');
+const { cameraAlias } = require('./cameras');
 
 const SCHEMA_VERSION = 3;
 
@@ -56,7 +57,11 @@ function rowToFile(r) {
   for (const c of XCOLS) {
     if (r[c] != null) (x ||= {})[c] = r[c];
   }
-  if (x) f.x = x;
+  if (x) {
+    const alias = cameraAlias(x.model);
+    if (alias) x.alias = alias;
+    f.x = x;
+  }
   return f;
 }
 
@@ -134,6 +139,7 @@ class CatalogWriter {
     const setMeta = db.prepare('INSERT OR REPLACE INTO meta (k, v) VALUES (?, ?)');
     setMeta.run('version', String(SCHEMA_VERSION));
     setMeta.run('summary', JSON.stringify(summary));
+    if (summary.metaVersion) setMeta.run('metaVersion', String(summary.metaVersion));
     db.exec('COMMIT');
     db.exec('ANALYZE');
     db.close();
@@ -154,6 +160,12 @@ class PreviousCatalog {
     this.db = open(file);
     this.size = this.db.prepare('SELECT count(*) AS c FROM files').get().c;
     this.stmt = this.db.prepare('SELECT * FROM files WHERE dir = ? AND n = ?');
+    try {
+      const row = this.db.prepare("SELECT v FROM meta WHERE k = 'metaVersion'").get();
+      this.metaVersion = row ? Number(row.v) || 1 : 1;
+    } catch {
+      this.metaVersion = 1;
+    }
   }
 
   get(p) {
