@@ -751,7 +751,14 @@ function renderCopies() {
     el('select', { onchange: (e) => { c.kind = e.target.value; runCopies(); } },
       el('option', { value: '' }, 'All kinds'), KINDS.map((k) => el('option', { value: k, selected: c.kind === k }, KIND_LABEL[k]))),
     el('select', { onchange: (e) => { c.minSize = e.target.value; runCopies(); }, title: 'Ignore small files' },
-      [['0', 'Any size'], ['1mb', '≥ 1 MB'], ['100mb', '≥ 100 MB'], ['1gb', '≥ 1 GB']].map(([v, l]) => el('option', { value: v, selected: c.minSize === v }, l)))),
+      [['0', 'Any size'], ['1mb', '≥ 1 MB'], ['100mb', '≥ 100 MB'], ['1gb', '≥ 1 GB']].map(([v, l]) => el('option', { value: v, selected: c.minSize === v }, l))),
+    el('span', { class: 'spacer' }),
+    el('button', {
+      class: 'btn', id: 'reveal-copies', onclick: revealCopies,
+      title: c.mode === 'unique'
+        ? 'Open a folder of shortcuts to every file listed, so you can look at them together'
+        : 'Open a folder of shortcuts to every copy, grouped by file, so you can look at them together. Deleting a shortcut never deletes the real file.',
+    }, icon('reveal'), showAllLabel())),
   el('div', { class: 'status-line', id: 'copies-status' }), content);
   content.id = 'copies-body';
   if (!state.drives.length) {
@@ -762,6 +769,38 @@ function renderCopies() {
 }
 
 const SIZE = { 0: 0, '1mb': 1e6, '100mb': 1e8, '1gb': 1e9 };
+function showAllLabel() {
+  const app = state.info.platform === 'darwin' ? 'Finder' : state.info.platform === 'win32' ? 'Explorer' : 'Files';
+  return `Show all in ${app}`;
+}
+
+/** Open a folder of shortcuts to everything the Copies view lists (with its current filters). */
+async function revealCopies() {
+  const c = state.copies;
+  const btn = document.getElementById('reveal-copies');
+  btn.disabled = true;
+  setKids(btn, el('span', { class: 'spin' }), 'Preparing…');
+  try {
+    const r = await shelf.revealCopies({ mode: c.mode, driveId: c.drive || null, kind: c.kind || null, minSize: SIZE[c.minSize] || 0 });
+    const what = c.mode === 'unique' ? 'file' : 'copy';
+    const plural = (n, w) => `${fmtNum(n)} ${w === 'copy' ? (n === 1 ? 'copy' : 'copies') : (n === 1 ? w : `${w}s`)}`;
+    if (!r.total) toast('Nothing to show with these filters.');
+    else if (!r.linked) toast(`None of these are on a connected drive. Plug a drive in to show its ${what === 'copy' ? 'copies' : 'files'}.`, true);
+    else {
+      const extra = [
+        r.offline ? `${plural(r.offline, what)} on drives that aren't connected` : null,
+        r.truncated ? 'the largest 20,000 only' : null,
+      ].filter(Boolean).join(' · ');
+      toast(`Showing ${plural(r.linked, what)}${c.mode === 'duplicates' ? ` of ${plural(r.groups, 'file')}` : ''}${extra ? ` · ${extra}` : ''}`);
+    }
+  } catch (e) {
+    toast(errMsg(e), true);
+  } finally {
+    btn.disabled = false;
+    setKids(btn, icon('reveal'), showAllLabel());
+  }
+}
+
 async function runCopies(noRerender) {
   const c = state.copies;
   if (!noRerender) return renderCopies();

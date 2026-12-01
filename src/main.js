@@ -9,6 +9,7 @@ const { Store } = require('./core/store');
 const { scanDrive } = require('./core/scanner');
 const { QueryClient } = require('./core/query-client');
 const { Log } = require('./core/log');
+const { buildShortcutFolder } = require('./core/reveal');
 const media = require('./core/media');
 
 const APP_NAME = 'Drive Manifest';
@@ -597,6 +598,34 @@ function registerIpc() {
   ipcMain.handle('catalog:copies', async (_e, opts) => {
     const r = await q('copies', names(), opts);
     return { ...r, groups: r.groups.map((g) => ({ ...g, locations: g.locations.map((l) => ({ d: l.d, ...l.f })) })) };
+  });
+
+  // Open a folder of shortcuts to everything the Copies view lists, so they can be looked at in Finder together.
+  ipcMain.handle('copies:reveal', async (_e, opts) => {
+    const mode = opts.mode === 'unique' ? 'unique' : 'duplicates';
+    const r = await q('copies', names(), { ...opts, mode, limit: 20000 });
+    const drives = new Map(drivesWithStatus().map((d) => [d.id, d]));
+    const dir = path.join(store.dir, 'Shortcuts', mode === 'unique' ? 'Only one copy' : 'Duplicates');
+    const makeLink = process.platform === 'win32'
+      ? (target, link) => { if (!shell.writeShortcutLink(`${link}.lnk`, 'create', { target })) throw new Error('shortcut'); }
+      : undefined;
+    const res = buildShortcutFolder(dir, r.groups.map((g) => ({ name: g.name, size: g.size, locations: g.locations.map((l) => ({ d: l.d, p: l.f.p })) })), {
+      mode,
+      makeLink,
+      driveName: (id) => (drives.get(id) || {}).name || id,
+      resolve: (id, rel) => {
+        const d = drives.get(id);
+        return d && d.online ? path.join(d.rootPath, ...rel.split('/')) : null;
+      },
+    });
+    if (res.linked) {
+      const err = await shell.openPath(dir);
+      if (err) throw new Error(err);
+    }
+    log.info('copies', `Showed ${res.linked} ${mode === 'unique' ? 'single-copy files' : 'duplicate copies'} in a shortcuts folder`, {
+      groups: res.groups, offline: res.offline, missing: res.missing || undefined, folder: dir,
+    });
+    return { ...res, total: r.total, truncated: r.truncated, dir };
   });
 
   ipcMain.handle('catalog:stats', async (_e, id) => ({

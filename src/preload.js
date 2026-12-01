@@ -24,6 +24,7 @@ contextBridge.exposeInMainWorld('shelf', {
   search: call('catalog:search'),
   compare: call('catalog:compare'),
   copies: call('catalog:copies'),
+  revealCopies: call('copies:reveal'),
   stats: call('catalog:stats'),
   open: call('file:open'),
   reveal: call('file:reveal'),

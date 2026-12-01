@@ -366,3 +366,38 @@ test('a drive given as a link is scanned at its real path, so skip rules apply',
   await scanDrive({ root: link, sink, skip: [path.join(fs.realpathSync(real), 'dev')] });
   assert.deepStrictEqual(sink.out.files.map((f) => f.p), ['Users/me/a.txt']);
 });
+
+test('shortcut folder for duplicates: one folder per file, largest first, real files untouched', () => {
+  const { buildShortcutFolder, safeName } = require('../src/core/reveal');
+  const a = makeDrive({ 'Footage/clip.mov': 'x'.repeat(50), 'Docs/report.pdf': 'pdf', 'gone.txt': 'g' });
+  const b = makeDrive({ 'Backup/clip.mov': 'x'.repeat(50), 'Backup/report.pdf': 'pdf' });
+  fs.rmSync(path.join(a, 'gone.txt')); // catalogued, then deleted from the drive
+  const roots = { A: a, B: b, C: null }; // C isn't connected
+  const groups = [
+    { name: 'clip.mov', size: 50, locations: [{ d: 'A', p: 'Footage/clip.mov' }, { d: 'B', p: 'Backup/clip.mov' }, { d: 'C', p: 'x/clip.mov' }] },
+    { name: 'report.pdf', size: 3, locations: [{ d: 'A', p: 'Docs/report.pdf' }, { d: 'B', p: 'Backup/report.pdf' }] },
+    { name: 'gone.txt', size: 1, locations: [{ d: 'A', p: 'gone.txt' }, { d: 'C', p: 'gone.txt' }] },
+  ];
+  const opts = {
+    resolve: (d, p) => (roots[d] ? path.join(roots[d], p) : null),
+    driveName: (d) => ({ A: 'Archive', B: 'Backup', C: 'Shelf drive' })[d],
+  };
+  const dir = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'shelf-links-')), 'Duplicates');
+  const r = buildShortcutFolder(dir, groups, opts);
+  assert.deepStrictEqual(r, { linked: 4, offline: 2, missing: 1, groups: 2 });
+  assert.deepStrictEqual(fs.readdirSync(dir).sort(), ['1 clip.mov — 3 copies, 50 B', '2 report.pdf — 2 copies, 3 B']);
+  const clipDir = path.join(dir, '1 clip.mov — 3 copies, 50 B');
+  assert.deepStrictEqual(fs.readdirSync(clipDir).sort(), ['Archive – clip.mov', 'Backup – clip.mov']);
+  assert.strictEqual(fs.readlinkSync(path.join(clipDir, 'Archive – clip.mov')), path.join(a, 'Footage/clip.mov'));
+  // Removing the shortcuts never touches the real files.
+  fs.rmSync(dir, { recursive: true });
+  assert.ok(fs.existsSync(path.join(a, 'Footage/clip.mov')) && fs.existsSync(path.join(b, 'Backup/clip.mov')));
+  // Rebuilding replaces the old folder; "unique" mode lists files directly, with clashing names numbered.
+  const u = buildShortcutFolder(dir, [
+    { name: 'clip.mov', size: 50, locations: [{ d: 'A', p: 'Footage/clip.mov' }] },
+    { name: 'clip.mov', size: 9, locations: [{ d: 'A', p: 'Footage/clip.mov' }] },
+  ], { ...opts, mode: 'unique' });
+  assert.strictEqual(u.linked, 2);
+  assert.deepStrictEqual(fs.readdirSync(dir).sort(), ['Archive – clip (2).mov', 'Archive – clip.mov']);
+  assert.strictEqual(safeName('a/b:c?.mov'), 'a-b-c-.mov');
+});
