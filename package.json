@@ -6,10 +6,10 @@
   "scripts": {
     "start": "electron .",
     "test": "node --test test/*.test.js",
-    "dist": "electron-builder --publish never",
-    "dist:mac": "electron-builder --mac --publish never",
-    "dist:win": "electron-builder --win --publish never",
-    "dist:linux": "electron-builder --linux --publish never"
+    "dist": "electron-builder --config electron-builder.config.js --publish never",
+    "dist:mac": "electron-builder --config electron-builder.config.js --mac --publish never",
+    "dist:win": "electron-builder --config electron-builder.config.js --win --publish never",
+    "dist:linux": "electron-builder --config electron-builder.config.js --linux --publish never"
   },
   "author": {
     "name": "Pew Pew Studio"
@@ -23,67 +23,5 @@
     "electron-builder": "^26.18.0"
   },
   "productName": "Drive Manifest",
-  "build": {
-    "appId": "com.pewpewstudio.drivemanifest",
-    "productName": "Drive Manifest",
-    "copyright": "Copyright © 2026 Pew Pew Studio",
-    "directories": {
-      "buildResources": "build",
-      "output": "dist"
-    },
-    "files": [
-      "src/**/*",
-      "package.json"
-    ],
-    "asarUnpack": [
-      "src/core/query-worker.js",
-      "src/core/query.js",
-      "src/core/db.js"
-    ],
-    "mac": {
-      "category": "public.app-category.productivity",
-      "target": [
-        {
-          "target": "dmg",
-          "arch": [
-            "arm64",
-            "x64"
-          ]
-        }
-      ],
-      "identity": "-",
-      "icon": "build/icon.png",
-      "hardenedRuntime": false
-    },
-    "dmg": {
-      "title": "Drive Manifest ${version}"
-    },
-    "win": {
-      "target": [
-        {
-          "target": "nsis",
-          "arch": [
-            "x64"
-          ]
-        }
-      ],
-      "icon": "build/icon.png"
-    },
-    "nsis": {
-      "oneClick": false,
-      "allowToChangeInstallationDirectory": true
-    },
-    "linux": {
-      "target": [
-        "AppImage"
-      ],
-      "category": "Utility",
-      "icon": "build/icon.png",
-      "maintainer": "Pew Pew Studio",
-      "vendor": "Pew Pew Studio"
-    },
-    "publish": null,
-    "artifactName": "Drive-Manifest-${version}-${arch}.${ext}"
-  },
   "desktopName": "drive-manifest.desktop"
 }

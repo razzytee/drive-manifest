@@ -62,7 +62,21 @@ npm run dist:win     # dist/Drive-Manifest-<version>-x64.exe
 npm run dist:linux   # dist/Drive-Manifest-<version>-x86_64.AppImage
 ```
 
-The Mac build is ad-hoc signed, which is fine on the Mac that built it. To give it to other people, sign it with a Developer ID certificate and notarize it.
+Pushing to `main` builds all three on GitHub and publishes them on the repo's Releases page.
+
+### Mac signing and notarization
+
+With these repository secrets set (Settings › Secrets and variables › Actions), the Mac app is signed with your Developer ID and notarized by Apple, so it opens without a warning:
+
+| Secret | What it is |
+|---|---|
+| `MAC_CERTIFICATE` | Your "Developer ID Application" certificate exported as a .p12, base64-encoded |
+| `MAC_CERTIFICATE_PASSWORD` | The password you gave the .p12 when exporting it |
+| `APPLE_ID` | Your Apple developer account email |
+| `APPLE_APP_SPECIFIC_PASSWORD` | An app-specific password from account.apple.com |
+| `APPLE_TEAM_ID` | Your 10-character Team ID (developer.apple.com › Account › Membership) |
+
+Without them the Mac app is ad-hoc signed, and macOS asks the user to allow it once in System Settings › Privacy & Security.
 
 ## Test
 

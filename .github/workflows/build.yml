@@ -47,6 +47,8 @@ jobs:
             files: |
               dist/*.AppImage
     runs-on: ${{ matrix.os }}
+    env:
+      HAS_CERT: ${{ secrets.MAC_CERTIFICATE != '' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -56,8 +58,23 @@ jobs:
       - run: npm ci
       - run: npm run ${{ matrix.script }}
         env:
-          # Don't look for a signing certificate in CI; the Mac build is ad-hoc signed (see package.json).
-          CSC_IDENTITY_AUTO_DISCOVERY: false
+          # Mac signing and notarization, used when these repository secrets are set
+          # (see electron-builder.config.js). Without them the Mac app is ad-hoc signed.
+          CSC_LINK: ${{ matrix.os == 'macos-latest' && secrets.MAC_CERTIFICATE || '' }}
+          CSC_KEY_PASSWORD: ${{ matrix.os == 'macos-latest' && secrets.MAC_CERTIFICATE_PASSWORD || '' }}
+          APPLE_ID: ${{ matrix.os == 'macos-latest' && secrets.APPLE_ID || '' }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ matrix.os == 'macos-latest' && secrets.APPLE_APP_SPECIFIC_PASSWORD || '' }}
+          APPLE_TEAM_ID: ${{ matrix.os == 'macos-latest' && secrets.APPLE_TEAM_ID || '' }}
+          CSC_IDENTITY_AUTO_DISCOVERY: ${{ matrix.os == 'macos-latest' && secrets.MAC_CERTIFICATE != '' }}
+      - name: Check the Mac app is notarized
+        if: matrix.os == 'macos-latest' && env.HAS_CERT == 'true'
+        run: |
+          for app in dist/mac*/"Drive Manifest.app"; do
+            echo "== $app"
+            codesign --verify --deep --strict --verbose=2 "$app"
+            spctl --assess --type execute --verbose=2 "$app"
+            xcrun stapler validate "$app"
+          done
       - uses: actions/upload-artifact@v4
         with:
           name: installers-${{ matrix.os }}
@@ -67,6 +84,8 @@ jobs:
   release:
     needs: build
     runs-on: ubuntu-latest
+    env:
+      HAS_CERT: ${{ secrets.MAC_CERTIFICATE != '' }}
     steps:
       - uses: actions/checkout@v4
       - id: version
@@ -75,11 +94,13 @@ jobs:
         with:
           path: installers
           merge-multiple: true
+      - id: notes
+        run: echo "file=.github/release-notes$([ "$HAS_CERT" = true ] && echo -signed).md" >> "$GITHUB_OUTPUT"
       - uses: softprops/action-gh-release@v2
         with:
           tag_name: v${{ steps.version.outputs.version }}
           name: Drive Manifest ${{ steps.version.outputs.version }}
           target_commitish: ${{ github.sha }}
-          body_path: .github/release-notes.md
+          body_path: ${{ steps.notes.outputs.file }}
           files: installers/*
           fail_on_unmatched_files: true
