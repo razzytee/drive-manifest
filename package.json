@@ -52,7 +52,8 @@
         }
       ],
       "identity": "-",
-      "icon": "build/icon.png"
+      "icon": "build/icon.png",
+      "hardenedRuntime": false
     },
     "dmg": {
       "title": "Drive Manifest ${version}"
