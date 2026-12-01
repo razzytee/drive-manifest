@@ -113,10 +113,16 @@ test('scan writes a catalog database with metadata and previews', async () => {
 
 test('rescan reuses metadata and previews for unchanged files, and reports changes', async () => {
   let thumbCalls = 0;
+  // Only media files without a preview (e.g. video when ffmpeg isn't installed) should be retried.
+  const missing = engine.search(drives(), { query: 'drive:archive kind:image,raw,video -has:preview' }).total;
   fs.writeFileSync(path.join(driveA, 'Docs/new.txt'), 'new');
-  const { scan } = await catalog(driveA, { id: A, name: 'Archive A', thumbnailer: async () => { thumbCalls++; return Buffer.from('x'); } });
-  fs.rmSync(path.join(driveA, 'Docs/new.txt'));
-  assert.strictEqual(thumbCalls, 0, 'every media file already had a preview');
+  let scan;
+  try {
+    ({ scan } = await catalog(driveA, { id: A, name: 'Archive A', thumbnailer: async () => { thumbCalls++; return Buffer.from('x'); } }));
+  } finally {
+    fs.rmSync(path.join(driveA, 'Docs/new.txt'));
+  }
+  assert.strictEqual(thumbCalls, missing, 'files that already had a preview were not redone');
   assert.deepStrictEqual(scan.diff, { added: 1, removed: 0, changed: 0 });
   const jpg = engine.search(drives(), { query: 'sunset drive:archive' }).items[0].f;
   assert.strictEqual(jpg.x.model, 'ILCE-7M4');

@@ -23,6 +23,8 @@ jobs:
         with:
           node-version: 22
           cache: npm
+      - name: Install ffmpeg (video metadata and previews are tested too)
+        run: sudo apt-get update -q && sudo apt-get install -y -q ffmpeg
       - run: npm ci
       - run: npm test
 
