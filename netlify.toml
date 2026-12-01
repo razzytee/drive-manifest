@@ -1,0 +1,9 @@
+# The website in site/ is plain HTML/CSS: no build step, published as-is.
+[build]
+  publish = "site"
+  command = ""
+
+[[headers]]
+  for = "/img/*"
+  [headers.values]
+    Cache-Control = "public, max-age=604800"
