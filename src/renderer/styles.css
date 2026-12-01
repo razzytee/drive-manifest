@@ -285,3 +285,6 @@ dl.meta.log-details { margin: 2px 20px 12px 38px; grid-template-columns: 90px 1f
 .vol.on .vol-opts { display: flex; }
 .vol-opt { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; color: var(--muted); cursor: default; }
 .vol-opt input { margin: 0; }
+
+.brand-text { display: flex; flex-direction: column; line-height: 1.2; }
+.brand-text small { font-size: 10.5px; font-weight: 500; color: var(--faint); letter-spacing: .01em; }

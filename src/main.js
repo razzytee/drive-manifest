@@ -589,7 +589,7 @@ function createWindow() {
 }
 
 app.whenReady().then(() => {
-  app.setAboutPanelOptions({ applicationName: APP_NAME, applicationVersion: app.getVersion(), copyright: `© 2026 ${STUDIO}` });
+  app.setAboutPanelOptions({ applicationName: APP_NAME, applicationVersion: app.getVersion(), copyright: `© 2026 ${STUDIO}`, credits: `by ${STUDIO}` });
   const dataDir = app.getPath('userData');
   log = new Log(dataDir, { version: app.getVersion(), onEntry: (e) => send('log-entry', e) });
   process.on('uncaughtException', (e) => log.error('app', e));

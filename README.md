@@ -1,5 +1,7 @@
 # Drive Manifest
 
+by Pew Pew Studio
+
 Catalog your drives once, then search and browse them offline. A desktop app (macOS, Windows, Linux) for people who keep footage and photos on stacks of external drives.
 
 ## What it does
