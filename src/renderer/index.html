@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' file: data:; style-src 'self' 'unsafe-inline'; script-src 'self'">
+  <title>Drive Manifest</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div id="app">
+    <aside id="sidebar">
+      <div class="brand">
+        <svg viewBox="0 0 24 24" class="brand-mark" aria-hidden="true"><rect x="3" y="4" width="18" height="5" rx="1.5"/><rect x="3" y="11" width="18" height="5" rx="1.5"/><path d="M5 20h14"/></svg>
+        <span>Drive Manifest</span>
+      </div>
+      <nav id="nav"></nav>
+      <div class="side-head">
+        <span>Drives</span>
+        <button id="add-drive" class="icon-btn" title="Catalog a drive">+</button>
+      </div>
+      <div id="drive-list"></div>
+      <div id="side-foot"><div id="side-stats"></div><div id="side-lib"></div></div>
+    </aside>
+    <main id="main"></main>
+    <aside id="inspector" hidden></aside>
+  </div>
+  <div id="modal-root"></div>
+  <div id="toast" hidden></div>
+  <script src="app.js"></script>
+</body>
+</html>
