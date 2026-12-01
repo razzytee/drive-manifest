@@ -756,8 +756,8 @@ function renderCopies() {
     el('button', {
       class: 'btn', id: 'reveal-copies', onclick: revealCopies, disabled: true,
       title: c.mode === 'unique'
-        ? 'Open a folder of shortcuts to the files you selected, so you can look at them together'
-        : 'Open a folder of shortcuts to every copy of the files you selected, so you can look at them together. Deleting a shortcut never deletes the real file.',
+        ? 'Open the folder of each selected file, with the file selected'
+        : 'Open the folder of every copy of the selected files, each in its own window, with the file selected',
     }, icon('reveal'), revealLabel(0))),
   el('div', { class: 'status-line', id: 'copies-status' }), content);
   content.id = 'copies-body';
@@ -834,14 +834,10 @@ async function revealCopies() {
     });
     const what = c.mode === 'unique' ? 'file' : 'copy';
     const plural = (n, w) => `${fmtNum(n)} ${w === 'copy' ? (n === 1 ? 'copy' : 'copies') : (n === 1 ? w : `${w}s`)}`;
-    if (!r.total) toast('Nothing to show with these filters.');
-    else if (!r.linked) toast(`None of the selected ${what === 'copy' ? 'copies' : 'files'} are on a connected drive. Plug a drive in to show them.`, true);
-    else {
-      const extra = [
-        r.offline ? `${plural(r.offline, what)} on drives that aren't connected` : null,
-      ].filter(Boolean).join(' · ');
-      toast(`Showing ${plural(r.linked, what)}${c.mode === 'duplicates' ? ` of ${plural(r.groups, 'file')}` : ''}${extra ? ` · ${extra}` : ''}`);
-    }
+    const away = r.offline ? `${plural(r.offline, what)} ${r.offline === 1 ? 'is' : 'are'} on drives that aren't connected` : null;
+    if (r.cancelled) return;
+    if (!r.revealed) toast(`None of the selected ${what === 'copy' ? 'copies' : 'files'} are on a connected drive. Plug a drive in to show them.`, true);
+    else toast([`Showing ${plural(r.revealed, what)} in ${revealLabel(0).replace('Show in ', '')}`, away, r.missing ? `${fmtNum(r.missing)} no longer on the drive` : null].filter(Boolean).join(' · '));
   } catch (e) {
     toast(errMsg(e), true);
   } finally {

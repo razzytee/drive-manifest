@@ -9,7 +9,6 @@ const { Store } = require('./core/store');
 const { scanDrive } = require('./core/scanner');
 const { QueryClient } = require('./core/query-client');
 const { Log } = require('./core/log');
-const { buildShortcutFolder } = require('./core/reveal');
 const media = require('./core/media');
 
 const APP_NAME = 'Drive Manifest';
@@ -600,40 +599,39 @@ function registerIpc() {
     return { ...r, groups: r.groups.map((g) => ({ ...g, locations: g.locations.map((l) => ({ d: l.d, ...l.f })) })) };
   });
 
-  // Open a folder of shortcuts to the files selected in the Copies view, so they can be looked at in Finder together.
+  // Show each copy of the files selected in the Copies view in its own folder in Finder, with the file selected.
   ipcMain.handle('copies:reveal', async (_e, opts) => {
-    const mode = opts.mode === 'unique' ? 'unique' : 'duplicates';
-    const groups = (Array.isArray(opts.groups) ? opts.groups : []).slice(0, 20000)
-      .filter((g) => g && typeof g.name === 'string' && Array.isArray(g.locations))
-      .map((g) => ({
-        name: g.name,
-        size: Number(g.size) || 0,
-        locations: g.locations.filter((l) => l && typeof l.d === 'string' && typeof l.p === 'string').map((l) => ({ d: l.d, p: l.p })),
-      }));
+    const groups = (Array.isArray(opts.groups) ? opts.groups : []).filter((g) => g && Array.isArray(g.locations));
     const drives = new Map(drivesWithStatus().map((d) => [d.id, d]));
-    const dir = path.join(store.dir, 'Shortcuts', mode === 'unique' ? 'Only one copy' : 'Duplicates');
-    const makeLink = process.platform === 'win32'
-      ? (target, link) => { if (!shell.writeShortcutLink(`${link}.lnk`, 'create', { target })) throw new Error('shortcut'); }
-      : undefined;
-    const res = buildShortcutFolder(dir, groups, {
-      mode,
-      makeLink,
-      driveName: (id) => (drives.get(id) || {}).name || id,
-      resolve: (id, rel) => {
-        const d = drives.get(id);
-        // Only paths inside a connected drive, never anything outside it.
-        if (!d || !d.online || rel.split('/').includes('..')) return null;
-        return path.join(d.rootPath, ...rel.split('/'));
-      },
-    });
-    if (res.linked) {
-      const err = await shell.openPath(dir);
-      if (err) throw new Error(err);
+    const targets = [];
+    let offline = 0, missing = 0;
+    for (const g of groups) {
+      for (const l of g.locations) {
+        if (!l || typeof l.d !== 'string' || typeof l.p !== 'string' || l.p.split('/').includes('..')) continue;
+        const d = drives.get(l.d);
+        if (!d || !d.online) { offline++; continue; }
+        const abs = path.join(d.rootPath, ...l.p.split('/'));
+        if (!fs.existsSync(abs)) { missing++; continue; }
+        targets.push(abs);
+      }
     }
-    log.info('copies', `Showed ${res.linked} selected ${mode === 'unique' ? 'single-copy files' : 'duplicate copies'} in a shortcuts folder`, {
-      selected: groups.length, offline: res.offline, missing: res.missing || undefined, folder: dir,
+    const app = process.platform === 'darwin' ? 'Finder' : process.platform === 'win32' ? 'Explorer' : 'file manager';
+    if (targets.length > 20) {
+      const { response } = await dialog.showMessageBox(win, {
+        type: 'question', buttons: [`Open ${targets.length} Windows`, 'Cancel'], defaultId: 1, cancelId: 1,
+        message: `Open ${targets.length} ${app} windows?`,
+        detail: 'Each copy opens in its own folder, with the file selected.',
+      });
+      if (response !== 0) return { revealed: 0, offline, missing, total: groups.length, cancelled: true };
+    }
+    for (const abs of targets) {
+      shell.showItemInFolder(abs);
+      await new Promise((r) => setTimeout(r, 150)); // give Finder a moment between windows
+    }
+    log.info('copies', `Showed ${targets.length} copies of ${groups.length} selected files in ${app}`, {
+      offline: offline || undefined, missing: missing || undefined,
     });
-    return { ...res, total: groups.length, dir };
+    return { revealed: targets.length, offline, missing, total: groups.length };
   });
 
   ipcMain.handle('catalog:stats', async (_e, id) => ({
