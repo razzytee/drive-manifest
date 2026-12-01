@@ -1,3 +1,5 @@
 node_modules/
 dist/
 .netlify/
+build/entitlements.mas.plist
+build/embedded.provisionprofile

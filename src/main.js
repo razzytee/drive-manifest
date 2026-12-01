@@ -40,6 +40,8 @@ function adoptOldLibrary() {
   }
 }
 
+// Mac App Store build: runs in Apple's sandbox, so it can only read drives the user picked.
+const MAS = process.mas === true;
 const MARKER = '.drive-manifest-id';
 const OLD_MARKER = '.shelf-volume-id'; // written by versions called Shelf
 let store;
@@ -91,7 +93,7 @@ function scanSkipList(root) {
 
 /** The Mac's internal startup disk, offered alongside external drives. */
 function startupDisk() {
-  if (process.platform !== 'darwin') return null;
+  if (process.platform !== 'darwin' || MAS) return null; // the sandbox can't read the whole disk
   let name = 'Macintosh HD';
   try {
     for (const e of fs.readdirSync('/Volumes')) {
@@ -135,8 +137,42 @@ function diskSpace(root) {
   }
 }
 
+// ---------- sandbox access (Mac App Store build) ----------
+
+// Drive id -> function that ends access. In the sandbox a drive can only be read while access to its
+// security-scoped bookmark (saved when the user picked it) is active.
+const access = new Map();
+
+function startAccess(id, bookmark, rootPath) {
+  if (!MAS || !bookmark || access.has(id)) return;
+  let stop;
+  try {
+    stop = app.startAccessingSecurityScopedResource(bookmark);
+  } catch {
+    return; // bookmark can't be resolved right now (drive not connected)
+  }
+  // Keep access only once the drive is actually there, so a drive plugged in later is retried.
+  if (rootPath && !fs.existsSync(rootPath)) {
+    if (typeof stop === 'function') stop();
+    return;
+  }
+  access.set(id, typeof stop === 'function' ? stop : () => {});
+}
+
+function endAccess(id) {
+  const stop = access.get(id);
+  if (stop) {
+    try { stop(); } catch { /* already ended */ }
+  }
+  access.delete(id);
+}
+
 /** Work out whether a catalogued drive is plugged in, following it if it was remounted elsewhere. */
 function driveStatus(d) {
+  if (MAS) {
+    startAccess(d.id, d.bookmark, d.rootPath);
+    if (access.has(d.id) && !fs.existsSync(d.rootPath)) endAccess(d.id); // unplugged: retry when it's back
+  }
   if (fs.existsSync(d.rootPath)) {
     const m = readMarker(d.rootPath);
     if (m === d.id) return { online: true, rootPath: d.rootPath };
@@ -246,8 +282,11 @@ function runScan(opts, { background }) {
   return job;
 }
 
-async function doScan({ root, name, id, metadata, previews, hidden, autoRescan }, { background }) {
+async function doScan({ root, name, id, metadata, previews, hidden, autoRescan, bookmark }, { background }) {
   root = path.resolve(root);
+  const known = id ? store.getDrive(id) : null;
+  bookmark = bookmark || (known && known.bookmark);
+  if (MAS) startAccess(id || `new:${root}`, bookmark, root);
   if (!fs.existsSync(root)) throw new Error(`Can't find ${root}`);
   // "/Volumes/Macintosh HD" is a link to "/": catalog the real location.
   try {
@@ -259,6 +298,11 @@ async function doScan({ root, name, id, metadata, previews, hidden, autoRescan }
   }
   const existing = id ? store.getDrive(id) : null;
   id = existing ? existing.id : store.newId();
+  if (MAS && access.has(`new:${root}`)) {
+    access.set(id, access.get(`new:${root}`));
+    access.delete(`new:${root}`);
+  }
+  bookmark = bookmark || (existing && existing.bookmark);
   const options = { ...driveOptions(existing) };
   for (const [k, v] of Object.entries({ metadata, previews, hidden, autoRescan })) if (typeof v === 'boolean') options[k] = v;
 
@@ -315,6 +359,7 @@ async function doScan({ root, name, id, metadata, previews, hidden, autoRescan }
       markerWritten: !!markerWritten,
       options,
     };
+    if (bookmark) drive.bookmark = bookmark;
     send('scan-progress', { id, background, phase: 'finish', files: scan.fileCount, bytes: scan.bytes });
     if (previous) previous.close();
     await q('close', id); // release the old catalog so it can be replaced
@@ -328,7 +373,7 @@ async function doScan({ root, name, id, metadata, previews, hidden, autoRescan }
       const blocked = process.platform === 'darwin' && unreadable.some((u) => /EPERM|EACCES/.test(u));
       log.warn('scan', `${label}: ${scan.errorCount.toLocaleString()} files or folders couldn't be read`, {
         drive: id, root, examples: unreadable,
-        hint: blocked ? 'macOS blocked access. Give Drive Manifest Full Disk Access in System Settings › Privacy & Security › Full Disk Access, then rescan.' : undefined,
+        hint: blocked && !MAS ? 'macOS blocked access. Give Drive Manifest Full Disk Access in System Settings › Privacy & Security › Full Disk Access, then rescan.' : undefined,
       });
     }
     // We just scanned it, so the watcher must not treat it as newly plugged in.
@@ -428,6 +473,7 @@ function registerIpc() {
     ffmpeg: media.hasFfmpeg,
     ffprobe: media.hasFfprobe,
     dataDir: store.dir,
+    mas: MAS,
   }));
 
   ipcMain.handle('app:library', () => {
@@ -449,6 +495,8 @@ function registerIpc() {
   ipcMain.handle('drives:list', () => drivesWithStatus());
 
   ipcMain.handle('drives:volumes', () => {
+    // In the sandbox, drives can't be listed; they're chosen in the macOS picker instead.
+    if (MAS) return [];
     const known = new Map(store.listDrives().map((d) => [d.id, d]));
     const boot = startupDisk();
     const list = listVolumeRoots().map((r) => ({ path: r, name: path.basename(r) || r }));
@@ -460,9 +508,18 @@ function registerIpc() {
     });
   });
 
+  // Returns [{ path, bookmark }]. In the App Store build several drives can be picked at once, and each
+  // comes with a bookmark that lets the app read it again later.
   ipcMain.handle('drives:choose', async () => {
-    const res = await dialog.showOpenDialog(win, { title: 'Choose a drive or folder to catalog', properties: ['openDirectory'] });
-    return res.canceled ? null : res.filePaths[0];
+    const res = await dialog.showOpenDialog(win, {
+      title: MAS ? 'Choose the drives to catalog' : 'Choose a drive or folder to catalog',
+      buttonLabel: 'Choose',
+      defaultPath: process.platform === 'darwin' ? '/Volumes' : undefined,
+      properties: ['openDirectory', ...(MAS ? ['multiSelections'] : [])],
+      securityScopedBookmarks: MAS,
+    });
+    if (res.canceled) return null;
+    return res.filePaths.map((p, i) => ({ path: p, bookmark: res.bookmarks ? res.bookmarks[i] || undefined : undefined }));
   });
 
   ipcMain.handle('drives:scan', (_e, opts) => runScan(opts, { background: false }));
@@ -521,6 +578,7 @@ function registerIpc() {
     }
     if (activeScan && activeScan.id === id) activeScan.controller.abort();
     await q('close', id);
+    endAccess(id);
     store.removeDrive(id);
     return true;
   });

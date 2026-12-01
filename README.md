@@ -64,6 +64,10 @@ npm run dist:linux   # dist/Drive-Manifest-<version>-x86_64.AppImage
 
 Pushing to `main` builds all three on GitHub and publishes them on the repo's Releases page.
 
+### Mac App Store
+
+`npm run dist:mas` builds a sandboxed App Store version; CI builds it automatically once the App Store secrets are set. Everything needed to set it up and submit it, including the listing text, is in [store/APP_STORE.md](store/APP_STORE.md).
+
 ### Mac signing and notarization
 
 With these repository secrets set (Settings › Secrets and variables › Actions), the Mac app is signed with your Developer ID and notarized by Apple, so it opens without a warning:

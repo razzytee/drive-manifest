@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Support · Drive Manifest</title>
+  <meta name="description" content="Help with Drive Manifest: common questions and how to report a problem.">
+  <link rel="icon" href="favicon.png" type="image/png">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="nav">
+    <div class="wrap nav-inner">
+      <a class="brand" href="./"><img src="img/icon.png" alt="" width="28" height="28"><span>Drive Manifest</span></a>
+      <a class="btn btn-small" href="./#download">Download</a>
+    </div>
+  </header>
+  <main class="wrap doc">
+    <p class="eyebrow">Support</p>
+    <h1>Need a hand?</h1>
+
+    <h2>Report a problem or ask a question</h2>
+    <p>Open an issue on <a href="https://github.com/razzytee/drive-manifest/issues">GitHub</a>. It helps a lot to include the app's activity report: open <strong>Activity</strong> in the sidebar, click <strong>Copy report</strong>, and paste it into the issue.</p>
+
+    <h2>Common questions</h2>
+    <h3>A drive shows as offline even though it's plugged in</h3>
+    <p>Give it a few seconds; the app checks for drives every few seconds, and recognises a drive by a small ID file even if it mounts under a new name. If it still shows as offline, open <strong>Activity</strong> in the sidebar: it records each drive connecting, and any problem reading it. In the Mac App Store version, choose the drive again with <strong>+</strong> if macOS has forgotten the permission you gave it.</p>
+
+    <h3>Some folders couldn't be read</h3>
+    <p>macOS protects some folders, such as Mail and Library on your startup disk. The drive's page lists anything that couldn't be read. In the version downloaded from this website, giving Drive Manifest <strong>Full Disk Access</strong> in System Settings › Privacy &amp; Security lets it read them.</p>
+
+    <h3>Videos have previews but no duration or codec</h3>
+    <p>Duration, resolution, frame rate and codec are read with the free ffmpeg tools, which the version from this website uses if they're installed. The Mac App Store version shows video previews but not those details.</p>
+
+    <h3>Where is my library stored, and how big is it?</h3>
+    <p>The size is shown at the bottom of the sidebar. Click <strong>Show in Finder</strong> there to open the folder.</p>
+
+    <h3>How do I remove a drive?</h3>
+    <p>Open the drive in the sidebar and click <strong>Remove</strong>. Its catalog and previews are deleted from your computer; nothing on the drive changes.</p>
+  </main>
+  <footer class="foot">
+    <div class="wrap foot-inner">
+      <span>© 2026 Pew Pew Studio</span>
+      <span><a href="privacy.html">Privacy</a> · <a href="support.html">Support</a></span>
+    </div>
+  </footer>
+</body>
+</html>

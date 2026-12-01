@@ -20,8 +20,9 @@ function findBinary(name) {
   return null;
 }
 
-const FFPROBE = findBinary('ffprobe');
-const FFMPEG = findBinary('ffmpeg');
+// The App Store build is sandboxed and can't run programs installed elsewhere (e.g. Homebrew).
+const FFPROBE = process.mas ? null : findBinary('ffprobe');
+const FFMPEG = process.mas ? null : findBinary('ffmpeg');
 
 function run(bin, args, { timeout = 15000, encoding = 'utf8' } = {}) {
   return new Promise((resolve, reject) => {

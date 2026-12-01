@@ -216,3 +216,19 @@ code { font-family: var(--mono); font-size: 0.88em; }
   html { scroll-behavior: auto; }
   .btn { transition: none; }
 }
+
+/* ---------- document pages (privacy, support) ---------- */
+.doc { max-width: 760px; padding: 72px 0 90px; }
+.doc h1 { font-size: clamp(32px, 4.4vw, 48px); margin-bottom: 10px; }
+.doc .updated { color: var(--faint); font-size: 14px; margin-bottom: 26px; }
+.doc h2 { font-size: 22px; margin: 38px 0 10px; letter-spacing: -0.01em; }
+.doc h3 { font-size: 17px; margin: 26px 0 6px; }
+.doc p, .doc li { color: var(--muted); }
+.doc p + p { margin-top: 12px; }
+.doc ul { padding-left: 22px; margin: 12px 0; }
+.doc li { margin: 4px 0; }
+.doc a, .foot a { color: var(--text); }
+.doc code { color: #cfe0ff; }
+.doc strong { color: var(--text); font-weight: 600; }
+.nav-inner > .brand + .btn-small { margin-left: auto; } /* pages without section links */
+.doc .eyebrow { color: var(--accent); }

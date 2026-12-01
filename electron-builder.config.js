@@ -80,4 +80,43 @@ config.mac = {
   notarize,
 };
 
+// ---------- Mac App Store ----------
+// Built with `npm run dist:mas`. Needs, from the Apple Developer account:
+//  - an "Apple Distribution" and a "Mac Installer Distribution" certificate (CSC_LINK, as one .p12)
+//  - a Mac App Store provisioning profile saved as build/embedded.provisionprofile
+//  - the Team ID (APPLE_TEAM_ID), used for the sandbox's app group
+const fs = require("fs");
+const path = require("path");
+const teamId = process.env.APPLE_TEAM_ID || "TEAMID";
+// The sandbox rights the App Store app asks for: read and write only what the user picks, and remember it.
+fs.writeFileSync(path.join(__dirname, "build", "entitlements.mas.plist"), `<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>com.apple.security.app-sandbox</key>
+  <true/>
+  <key>com.apple.security.application-groups</key>
+  <array>
+    <string>${teamId}.${config.appId}</string>
+  </array>
+  <key>com.apple.security.files.user-selected.read-write</key>
+  <true/>
+  <key>com.apple.security.files.bookmarks.app-scope</key>
+  <true/>
+</dict>
+</plist>
+`);
+
+config.mas = {
+  type: "distribution",
+  hardenedRuntime: false, // not used by the App Store; the sandbox applies instead
+  notarize: false,
+  entitlements: "build/entitlements.mas.plist",
+  entitlementsInherit: "build/entitlements.mas.inherit.plist",
+  provisioningProfile: "build/embedded.provisionprofile",
+  category: "public.app-category.productivity",
+  // No encryption beyond what macOS provides, so App Store Connect skips the export-compliance question.
+  extendInfo: { ITSAppUsesNonExemptEncryption: false },
+};
+
 module.exports = config;

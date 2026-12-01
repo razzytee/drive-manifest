@@ -940,6 +940,15 @@ async function openAddDrive(preselect) {
   modal((m, close) => {
     const start = el('button', { class: 'btn primary', disabled: true }, 'Scan');
     const volList = el('div', { class: 'vol-list' });
+    const mas = !!state.info.mas;
+    const pick = async () => {
+      const picked = await shelf.chooseFolder();
+      if (!picked || !picked.length) return;
+      const nv = m.querySelector('#no-vols');
+      if (nv) nv.remove();
+      for (const p of picked) addRow({ path: p.path, name: baseName(p.path), bookmark: p.bookmark }, true);
+    };
+    const pickButton = el('button', { class: mas ? 'btn primary' : 'btn', onclick: pick }, icon('folder'), mas ? 'Choose drives…' : 'Add a folder…');
     const allBox = el('input', { type: 'checkbox', title: 'Select all' });
     const rows = []; // { path, knownId, box, name, opts, row }
 
@@ -955,7 +964,12 @@ async function openAddDrive(preselect) {
 
     const addRow = (v, checked) => {
       const existing = rows.find((r) => r.path === v.path);
-      if (existing) { existing.box.checked = true; update(); return; }
+      if (existing) {
+        if (v.bookmark) existing.bookmark = v.bookmark;
+        existing.box.checked = true;
+        update();
+        return;
+      }
       const known = v.knownId && driveById(v.knownId);
       const box = el('input', { type: 'checkbox', checked, onchange: update, 'aria-label': `Scan ${v.name}` });
       const name = el('input', { class: 'input vol-name', value: known ? known.name : v.name, title: 'Name in Drive Manifest', spellcheck: 'false' });
@@ -988,7 +1002,7 @@ async function openAddDrive(preselect) {
       const want = () => { if (!box.checked) { box.checked = true; update(); } };
       name.addEventListener('input', want);
       optRow.addEventListener('change', want);
-      rows.push({ path: v.path, knownId: known ? v.knownId : null, box, name, opts, row });
+      rows.push({ path: v.path, knownId: known ? v.knownId : null, bookmark: v.bookmark, box, name, opts, row });
       volList.append(row);
       update();
     };
@@ -997,33 +1011,30 @@ async function openAddDrive(preselect) {
     vols.sort((a, b) => isKnown(b) - isKnown(a));
     for (const v of vols) addRow(v, !!(v.knownId && driveById(v.knownId)) || !!(preselect && preselect.path === v.path));
     if (preselect && !vols.some((v) => v.path === preselect.path)) addRow(preselect, true);
+    if (mas && !rows.length) setTimeout(pick, 150);
 
     start.onclick = () => {
       const jobs = rows.filter((r) => r.box.checked).map((r) => ({
         root: r.path,
         name: r.name.value.trim() || baseName(r.path),
         id: r.knownId || undefined,
+        bookmark: r.bookmark,
         ...Object.fromEntries(Object.entries(r.opts).map(([k, input]) => [k, input.checked])),
       }));
       close();
       startScan(jobs);
     };
     m.append(
-      el('header', null, el('h2', null, 'Catalog drives'), el('p', null, 'Tick the drives to scan. They’re scanned one after another. Drive Manifest only reads them, apart from a tiny hidden ID file in each top folder so it can recognise the drive later.')),
+      el('header', null, el('h2', null, 'Catalog drives'), el('p', null, mas
+        ? 'Choose the drives to scan, then tick the ones you want. They’re scanned one after another. Drive Manifest only reads them, apart from a tiny hidden ID file in each top folder so it can recognise the drive later.'
+        : 'Tick the drives to scan. They’re scanned one after another. Drive Manifest only reads them, apart from a tiny hidden ID file in each top folder so it can recognise the drive later.')),
       el('div', { class: 'body' },
         rows.length ? el('label', { class: 'check select-all' }, allBox, el('span', null, 'Select all')) : null,
         volList,
-        rows.length ? null : el('p', { class: 'muted', id: 'no-vols' }, 'No external drives detected.'),
-        el('button', {
-          class: 'btn',
-          onclick: async () => {
-            const p = await shelf.chooseFolder();
-            if (!p) return;
-            const nv = m.querySelector('#no-vols');
-            if (nv) nv.remove();
-            addRow({ path: p, name: baseName(p) }, true);
-          },
-        }, icon('folder'), 'Add a folder…')),
+        rows.length ? null : el('p', { class: 'muted', id: 'no-vols' }, mas
+          ? 'Click Choose drives… and pick the drives to catalog. You can select several at once. macOS asks once per drive, then Drive Manifest remembers it.'
+          : 'No external drives detected.'),
+        pickButton),
       el('footer', null, el('button', { class: 'btn', onclick: close }, 'Cancel'), start));
   });
 }

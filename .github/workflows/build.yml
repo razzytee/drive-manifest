@@ -84,6 +84,53 @@ jobs:
           path: ${{ matrix.files }}
           if-no-files-found: error
 
+  # Mac App Store package. Runs once the App Store secrets are set (see store/APP_STORE.md).
+  # The .pkg is saved as a download on this run's page; upload it with Apple's Transporter app.
+  app-store:
+    needs: test
+    runs-on: macos-latest
+    env:
+      HAS_MAS: ${{ secrets.MAS_CERTIFICATES != '' && secrets.MAS_PROVISIONING_PROFILE != '' }}
+    steps:
+      - name: Skip (App Store secrets not set yet)
+        if: env.HAS_MAS != 'true'
+        run: echo "Add MAS_CERTIFICATES, MAS_CERTIFICATES_PASSWORD and MAS_PROVISIONING_PROFILE to build the App Store version."
+      - uses: actions/checkout@v4
+        if: env.HAS_MAS == 'true'
+      - uses: actions/setup-node@v4
+        if: env.HAS_MAS == 'true'
+        with:
+          node-version: 22
+          cache: npm
+      - if: env.HAS_MAS == 'true'
+        run: npm ci
+      - name: Add the provisioning profile
+        if: env.HAS_MAS == 'true'
+        env:
+          PROFILE: ${{ secrets.MAS_PROVISIONING_PROFILE }}
+        run: echo "$PROFILE" | base64 --decode > build/embedded.provisionprofile
+      - name: Build the App Store package
+        if: env.HAS_MAS == 'true'
+        env:
+          CSC_LINK: ${{ secrets.MAS_CERTIFICATES }}
+          CSC_KEY_PASSWORD: ${{ secrets.MAS_CERTIFICATES_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          CSC_IDENTITY_AUTO_DISCOVERY: true
+        run: npm run dist:mas
+      - name: Check the package is signed for the App Store
+        if: env.HAS_MAS == 'true'
+        run: |
+          app=$(ls -d dist/mas-universal/*.app | head -1)
+          codesign --verify --deep --strict --verbose=2 "$app"
+          codesign -d --entitlements - "$app" | grep -q app-sandbox && echo "Sandboxed: yes"
+          pkgutil --check-signature dist/mas-universal/*.pkg
+      - uses: actions/upload-artifact@v4
+        if: env.HAS_MAS == 'true'
+        with:
+          name: app-store-package
+          path: dist/mas-universal/*.pkg
+          if-no-files-found: error
+
   release:
     needs: build
     runs-on: ubuntu-latest
