@@ -1,12 +1,13 @@
 'use strict';
 const { app, BrowserWindow, ipcMain, dialog, shell, nativeImage, Menu } = require('electron');
+const { Worker } = require('worker_threads');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { pathToFileURL } = require('url');
 const exifr = require('exifr');
 const { Store } = require('./core/store');
-const { scanDrive, META_VERSION } = require('./core/scanner');
+const { META_VERSION } = require('./core/scanner');
 const { QueryClient } = require('./core/query-client');
 const { Log } = require('./core/log');
 const media = require('./core/media');
@@ -282,6 +283,93 @@ function runScan(opts, { background }) {
   return job;
 }
 
+// Previews use Electron's image tools, which only run on the main thread, and decoding a large photo
+// takes a while. Make them one at a time, letting clicks and other requests through between each,
+// so the window stays responsive while a drive is scanned.
+const thumbQueue = [];
+let thumbBusy = false;
+function queuedThumbnail(abs, kind, ext, size) {
+  return new Promise((resolve) => {
+    thumbQueue.push({ abs, kind, ext, size, resolve });
+    if (!thumbBusy) drainThumbs();
+  });
+}
+async function drainThumbs() {
+  thumbBusy = true;
+  while (thumbQueue.length) {
+    const t = thumbQueue.shift();
+    let res = null;
+    try { res = await thumbnailer(t.abs, t.kind, t.ext, t.size); } catch { res = null; }
+    t.resolve(res);
+    await new Promise((r) => setImmediate(r)); // let waiting events run before the next preview
+  }
+  thumbBusy = false;
+}
+
+/**
+ * Start a scan in its own thread. Returns { scanned, commit(meta), discard(), stop() }:
+ *  scanned  resolves with { summary, unreadable } once the drive has been read
+ *  commit   saves the new catalog (indexes are built in the thread) and resolves when done
+ *  discard  throws the new catalog away and keeps the previous one
+ * Previews are made here, in the main process, when the thread asks for them.
+ */
+function startScanWorker({ id, root, options, skip, usePrevious, signal, onProgress }) {
+  const file = path.join(__dirname, 'core', 'scan-worker.js').replace(`app.asar${path.sep}`, `app.asar.unpacked${path.sep}`);
+  const worker = new Worker(file, { workerData: { dataDir: store.dir, id, root, options, skip, usePrevious } });
+  let onScanned, onDone;
+  let failed = null;
+  const fail = (e) => {
+    failed = e;
+    if (onScanned) onScanned.reject(e);
+    if (onDone) onDone.reject(e);
+  };
+  const scanned = new Promise((resolve, reject) => { onScanned = { resolve, reject }; });
+  scanned.catch(() => {});
+  worker.on('message', async (m) => {
+    switch (m.type) {
+      case 'progress': onProgress(m.p); break;
+      case 'thumb': {
+        const res = await queuedThumbnail(m.abs, m.kind, m.ext, m.size);
+        const buf = res && (Buffer.isBuffer(res) ? res : res.buf);
+        if (buf) {
+          const ab = buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength);
+          worker.postMessage({ type: 'thumb', n: m.n, buf: ab, oriented: !Buffer.isBuffer(res) && !!res.oriented }, [ab]);
+        } else {
+          worker.postMessage({ type: 'thumb', n: m.n, buf: null });
+        }
+        break;
+      }
+      case 'scanned': onScanned.resolve({ summary: m.summary, unreadable: m.unreadable || [] }); break;
+      case 'committed': case 'discarded': if (onDone) onDone.resolve(); break;
+      case 'error': {
+        const e = new Error(m.message);
+        if (m.code) e.code = m.code;
+        if (m.stack) e.stack = m.stack;
+        fail(e);
+        break;
+      }
+      default: break;
+    }
+  });
+  worker.on('error', (e) => fail(e));
+  worker.on('exit', (code) => {
+    if (!failed && code !== 0) fail(new Error(`The scan stopped unexpectedly (code ${code}).`));
+    else if (onDone) onDone.resolve();
+  });
+  if (signal) signal.addEventListener('abort', () => worker.postMessage({ type: 'abort' }), { once: true });
+  const finish = (type, meta) => new Promise((resolve, reject) => {
+    if (failed) return reject(failed);
+    onDone = { resolve, reject };
+    worker.postMessage({ type, meta });
+  });
+  return {
+    scanned,
+    commit: (meta) => finish('commit', meta),
+    discard: () => finish('discard'),
+    stop: () => { worker.terminate().catch(() => {}); },
+  };
+}
+
 async function doScan({ root, name, id, metadata, previews, hidden, autoRescan, bookmark }, { background }) {
   root = path.resolve(root);
   const known = id ? store.getDrive(id) : null;
@@ -315,28 +403,19 @@ async function doScan({ root, name, id, metadata, previews, hidden, autoRescan, 
   send('scan-state', { id, name: label, background, running: true });
   log.info('scan', `${background ? 'Updating' : 'Scanning'} ${label}`, { root, drive: id, options });
   const unreadable = []; // first few unreadable paths, for the log
-  // The new catalog is written to disk as the scan goes; the old one is only replaced if the scan succeeds.
-  const writer = store.beginCatalog(id);
-  const previous = existing ? store.openPrevious(id) : null;
+  // The scan runs in its own thread (scan-worker.js) so the app stays responsive. The new catalog is
+  // written to disk as it goes; the old one is only replaced if the scan succeeds.
+  const job = startScanWorker({
+    id, root, options, skip: scanSkipList(root), usePrevious: !!existing,
+    signal: controller.signal,
+    onProgress: (p) => send('scan-progress', { id, background, ...p }),
+  });
   try {
-    const scan = await scanDrive({
-      root, previous, signal: controller.signal, metadata: options.metadata, previews: options.previews, hidden: options.hidden,
-      onProgress: (p) => send('scan-progress', { id, background, ...p }),
-      thumbnailer,
-      saveThumb: (key, buf) => fs.promises.writeFile(path.join(thumbDir, `${key}.jpg`), buf),
-      probeVideo: media.probeVideo,
-      skip: scanSkipList(root),
-      sink: {
-        file: (f) => writer.addFile(f),
-        dir: (d) => writer.addDir(d),
-        error: (e) => {
-          if (unreadable.length < 10) unreadable.push(`${e.p || '/'}: ${e.error}`);
-          writer.addError(e);
-        },
-      },
-    });
+    const { summary: scan, unreadable: found } = await job.scanned;
+    unreadable.push(...found);
     // The drive must still be there with the same identity, or the result can't be trusted.
     if (!fs.existsSync(root) || (existing && existing.markerWritten && readMarker(root) !== id)) {
+      await job.discard();
       throw new Error(`${label} was disconnected during the scan. The previous catalog was kept.`);
     }
     const markerWritten = writeMarker(root, id) || (existing ? existing.markerWritten && readMarker(root) === id : false);
@@ -360,11 +439,9 @@ async function doScan({ root, name, id, metadata, previews, hidden, autoRescan, 
       options,
     };
     if (bookmark) drive.bookmark = bookmark;
-    send('scan-progress', { id, background, phase: 'finish', files: scan.fileCount, bytes: scan.bytes });
-    if (previous) previous.close();
     await q('close', id); // release the old catalog so it can be replaced
-    writer.commit({ fileCount: scan.fileCount, bytes: scan.bytes, metaVersion: options.metadata ? META_VERSION : undefined });
-    await store.finishCatalog(drive);
+    await job.commit({ fileCount: scan.fileCount, bytes: scan.bytes, metaVersion: options.metadata ? META_VERSION : undefined });
+    await store.finishCatalog(drive, { prune: false }); // the scan thread already removed unused previews
     const diff = scan.diff;
     log.info('scan', `${label}: ${scan.fileCount.toLocaleString()} files, ${Math.round((Date.now() - started) / 1000)}s`, {
       drive: id, diff: diff || undefined,
@@ -382,8 +459,7 @@ async function doScan({ root, name, id, metadata, previews, hidden, autoRescan, 
     send('scan-state', { id, name: label, background, running: false, ok: true, drive: result });
     return result;
   } catch (e) {
-    writer.abort();
-    if (previous) previous.close();
+    job.stop();
     if (!existing) fs.rmSync(thumbDir, { recursive: true, force: true });
     const cancelled = controller.signal.aborted;
     if (cancelled) log.info('scan', `${background ? 'Update' : 'Scan'} of ${label} cancelled`, { drive: id });
@@ -545,8 +621,10 @@ function registerIpc() {
       const strip = { previews: before.previews && !after.previews, metadata: before.metadata && !after.metadata };
       if (strip.previews || strip.metadata) {
         if (activeScan && activeScan.id === id) throw new Error('Wait for the current scan of this drive to finish.');
-        await q('close', id);
-        result.freed = await store.stripCatalog(id, strip);
+        const before = store.thumbBytes(id);
+        await q('strip', id, strip); // rewrites the catalog on the background thread
+        const after = await store.refreshThumbBytes(id);
+        result.freed = strip.previews ? Math.max(0, before - after) : 0;
       }
       const needsScan = (!before.previews && after.previews) || (!before.metadata && after.metadata) || before.hidden !== after.hidden;
       if (needsScan) {
@@ -689,7 +767,10 @@ app.whenReady().then(() => {
   process.on('unhandledRejection', (e) => log.error('app', e));
   log.info('app', `${APP_NAME} ${app.getVersion()} started`, { platform: `${process.platform} ${os.release()} ${process.arch}` });
   store = new Store(dataDir);
-  queries = new QueryClient(dataDir);
+  queries = new QueryClient(dataDir, {
+    // Log the first crash and then only occasionally, so a thread that can't start doesn't flood the log.
+    onCrash: (e, inARow) => { if (inARow === 1 || inARow % 10 === 0) log.error('search', e, { inARow }); },
+  });
   registerIpc();
   if (process.platform !== 'darwin') Menu.setApplicationMenu(null);
   createWindow();

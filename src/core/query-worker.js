@@ -3,6 +3,7 @@
 const fs = require('fs');
 const { parentPort, workerData } = require('worker_threads');
 const { QueryEngine } = require('./query');
+const { Store } = require('./store');
 
 const engine = new QueryEngine(workerData.dataDir);
 
@@ -44,6 +45,11 @@ const handlers = {
   copies: (drives, opts) => engine.copies(drives, opts),
   exportCsv,
   close: (id) => engine.close(id),
+  // Drop previews and/or metadata from a catalog (a slow rewrite on big drives, so it runs here).
+  strip: (id, opts) => {
+    engine.close(id);
+    new Store(workerData.dataDir).stripCatalogFiles(id, opts);
+  },
   closeAll: () => engine.closeAll(),
 };
 

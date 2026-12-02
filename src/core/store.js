@@ -83,9 +83,9 @@ class Store {
   }
 
   /** After a catalog was committed: clean up previews, record the drive summary. */
-  async finishCatalog(drive) {
+  async finishCatalog(drive, { prune = true } = {}) {
     for (const f of this.legacyFiles(drive.id)) fs.rmSync(f, { force: true });
-    this._pruneThumbs(drive.id);
+    if (prune) this._pruneThumbs(drive.id);
     drive.thumbBytes = await this._measureThumbs(drive.id);
     const i = this.drives.findIndex((d) => d.id === drive.id);
     if (i >= 0) this.drives[i] = drive;
@@ -150,9 +150,17 @@ class Store {
    * (used when a drive's settings turn them off). Returns bytes of previews freed.
    * The caller must make sure no other connection is writing to this catalog.
    */
-  async stripCatalog(id, { previews = false, metadata = false }) {
+  async stripCatalog(id, opts) {
     if (!this.hasCatalog(id)) return 0;
     const before = this.thumbBytes(id);
+    this.stripCatalogFiles(id, opts);
+    const after = await this.refreshThumbBytes(id);
+    return opts.previews ? Math.max(0, before - after) : 0;
+  }
+
+  /** The slow part of stripCatalog: rewrite the database and delete previews (run off the main thread). */
+  stripCatalogFiles(id, { previews = false, metadata = false }) {
+    if (!this.hasCatalog(id)) return;
     const db = open(this.catalogFile(id), { readOnly: false });
     try {
       if (previews) db.exec('UPDATE files SET t = NULL, tr = NULL WHERE t IS NOT NULL');
@@ -165,10 +173,15 @@ class Store {
       db.close();
     }
     if (previews) this._pruneThumbs(id);
+  }
+
+  /** Re-measure a drive's previews and save the figure. Returns the new size. */
+  async refreshThumbBytes(id) {
     const d = this.getDrive(id);
+    if (!d) return 0;
     d.thumbBytes = await this._measureThumbs(id);
     this._writeIndex();
-    return previews ? Math.max(0, before - d.thumbBytes) : 0;
+    return d.thumbBytes;
   }
 
   /** Bytes of previews stored for a drive (measured when it was last saved). */

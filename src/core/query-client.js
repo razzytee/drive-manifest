@@ -4,10 +4,14 @@ const path = require('path');
 const { Worker } = require('worker_threads');
 
 class QueryClient {
-  constructor(dataDir) {
+  /** onCrash(error) is called when the query thread fails, e.g. to log why. */
+  constructor(dataDir, { onCrash = () => {} } = {}) {
     this.dataDir = dataDir;
     this.pending = new Map();
     this.seq = 0;
+    this.onCrash = onCrash;
+    this.failures = 0; // crashes in a row, for backing off
+    this.lastError = null;
     this._start();
   }
 
@@ -28,15 +32,31 @@ class QueryClient {
         p.reject(e);
       }
     });
-    // If the worker dies (e.g. out of memory), fail what's in flight and start a fresh one.
+    const started = Date.now();
+    this.worker.on('error', (e) => { this.lastError = e; });
+    this.worker.on('online', () => { this.ready = true; });
+    // If the worker dies (e.g. out of memory), fail what's in flight and start a fresh one, waiting
+    // longer each time it keeps failing so a thread that can't start doesn't spin the CPU.
     this.worker.on('exit', (code) => {
-      for (const p of this.pending.values()) p.reject(new Error(`The query engine stopped (code ${code}). Please try again.`));
+      this.worker = null;
+      const reason = this.lastError ? this.lastError.message : `exit code ${code}`;
+      for (const p of this.pending.values()) p.reject(new Error(`The search engine stopped (${reason}). Please try again.`));
       this.pending.clear();
-      if (!this.stopped) this._start();
+      if (this.stopped) return;
+      this.failures = Date.now() - started < 10000 ? this.failures + 1 : 1;
+      this.onCrash(this.lastError || new Error(`Search engine stopped (${reason})`), this.failures);
+      this.lastError = null;
+      const delay = Math.min(30000, 250 * 2 ** (this.failures - 1));
+      this.restartTimer = setTimeout(() => this._start(), delay);
     });
   }
 
   call(fn, ...args) {
+    if (!this.worker) {
+      // Waiting to restart after a crash: start now rather than leave the request hanging.
+      clearTimeout(this.restartTimer);
+      this._start();
+    }
     return new Promise((resolve, reject) => {
       const id = ++this.seq;
       this.pending.set(id, { resolve, reject });
@@ -46,7 +66,8 @@ class QueryClient {
 
   stop() {
     this.stopped = true;
-    return this.worker.terminate();
+    clearTimeout(this.restartTimer);
+    return this.worker ? this.worker.terminate() : Promise.resolve();
   }
 }
 

@@ -39,14 +39,17 @@ jobs:
         include:
           - os: macos-latest
             script: dist:mac
+            resources: dist/mac-arm64/Drive Manifest.app/Contents/Resources
             files: |
               dist/*.dmg
           - os: windows-latest
             script: dist:win
+            resources: dist/win-unpacked/resources
             files: |
               dist/*.exe
           - os: ubuntu-latest
             script: dist:linux
+            resources: dist/linux-unpacked/resources
             files: |
               dist/*.AppImage
     runs-on: ${{ matrix.os }}
@@ -69,6 +72,8 @@ jobs:
           APPLE_APP_SPECIFIC_PASSWORD: ${{ matrix.os == 'macos-latest' && secrets.APPLE_APP_SPECIFIC_PASSWORD || '' }}
           APPLE_TEAM_ID: ${{ matrix.os == 'macos-latest' && secrets.APPLE_TEAM_ID || '' }}
           CSC_IDENTITY_AUTO_DISCOVERY: ${{ matrix.os == 'macos-latest' && secrets.MAC_CERTIFICATE != '' }}
+      - name: Check the packaged app has everything its background threads need
+        run: node scripts/check-package.js "${{ matrix.resources }}"
       - name: Check the Mac app is notarized
         if: matrix.os == 'macos-latest' && env.HAS_CERT == 'true'
         run: |

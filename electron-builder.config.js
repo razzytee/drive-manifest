@@ -22,10 +22,11 @@ const config = {
     "src/**/*",
     "package.json"
   ],
+  // Background threads (query-worker.js, scan-worker.js) can't load code from inside app.asar, so
+  // everything they use ships unpacked. scripts/check-package.js verifies this after every build.
   "asarUnpack": [
-    "src/core/query-worker.js",
-    "src/core/query.js",
-    "src/core/db.js"
+    "src/core/**",
+    "node_modules/exifr/**"
   ],
   "mac": {
     "category": "public.app-category.productivity",

@@ -221,11 +221,14 @@ async function renderLibrary() {
     el('span', { class: 'link', onclick: () => shelf.showLibrary() }, where));
 }
 
-function bgLine() {
+function bgText() {
   const b = state.bg;
-  const what = b.mediaTotal ? `${fmtNum(b.mediaDone || 0)} / ${fmtNum(b.mediaTotal)} media` : `${fmtNum(b.files || 0)} files`;
+  return b.phase === 'finish' ? 'Saving catalog…' : `Updating · ${fmtNum(b.files || 0)} files`;
+}
+
+function bgLine() {
   return el('div', { class: 'drive-meta updating' },
-    el('span', { class: 'upd' }, el('span', { class: 'spin' }), el('span', { class: 'num' }, `Updating · ${what}`)),
+    el('span', { class: 'upd' }, el('span', { class: 'spin' }), el('span', { class: 'num' }, bgText())),
     el('span', {
       class: 'link', title: 'Stop this update (the previous catalog is kept)',
       onclick: (e) => { e.stopPropagation(); shelf.cancelScan(b.id); },
@@ -1184,11 +1187,13 @@ async function startScan(jobs) {
     els.files.textContent = fmtNum(p.files);
     els.bytes.textContent = fmtBytes(p.bytes);
     els.current.textContent = p.current || '';
-    if (p.phase === 'media' && p.mediaTotal) {
-      els.phase.textContent = job.previews === false ? 'Reading metadata…' : 'Reading metadata and making previews…';
-      els.bar.classList.remove('indet');
-      els.bar.firstChild.style.width = `${(p.mediaDone / p.mediaTotal) * 100}%`;
-      els.media.textContent = `${fmtNum(p.mediaDone)} / ${fmtNum(p.mediaTotal)}`;
+    if (p.mediaDone) els.media.textContent = fmtNum(p.mediaDone);
+    if (p.phase === 'finish') {
+      // Building the catalog's indexes; on a drive with millions of files this takes a little while.
+      els.phase.textContent = 'Saving the catalog…';
+      els.current.textContent = '';
+    } else if (p.mediaDone) {
+      els.phase.textContent = job.previews === false ? 'Reading files and metadata…' : 'Reading files, metadata and previews…';
     }
   });
 
@@ -1284,8 +1289,11 @@ shelf.onDrivesChanged(syncStatus);
 
 shelf.onScanProgress((p) => {
   if (!p.background || !state.bg || state.bg.id !== p.id) return;
-  Object.assign(state.bg, { files: p.files, mediaDone: p.mediaDone, mediaTotal: p.mediaTotal });
-  renderSidebar();
+  Object.assign(state.bg, { files: p.files, mediaDone: p.mediaDone, phase: p.phase });
+  // Only the progress text changes; redrawing the sidebar this often would swallow clicks.
+  const label = document.querySelector('.drive-meta.updating .upd .num');
+  if (label) label.textContent = bgText();
+  else renderSidebar();
 });
 
 shelf.onScanState(async (st) => {
