@@ -330,10 +330,10 @@ test('a folder that fails partway through listing loses only the bad entry', asy
     const d = await realOpendir(dir, ...rest);
     if (!dir.endsWith(path.join('dev', 'fd'))) return d;
     return {
+      // Fail on the entry "1" itself, whatever order the file system lists entries in.
       async *[Symbol.asyncIterator]() {
-        let n = 0;
         for await (const e of d) {
-          if (n++ === 1) throw Object.assign(new Error(`EBADF: bad file descriptor, lstat '${dir}/1'`), { code: 'EBADF' });
+          if (e.name === '1') throw Object.assign(new Error(`EBADF: bad file descriptor, lstat '${dir}/1'`), { code: 'EBADF' });
           yield e;
         }
       },
