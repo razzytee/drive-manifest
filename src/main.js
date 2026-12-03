@@ -667,6 +667,7 @@ function registerIpc() {
 
   ipcMain.handle('catalog:search', async (_e, opts) => {
     const r = await q('search', names(), opts);
+    if (r.folders) return { ...r, items: r.items.map((i) => ({ d: i.d, ...i.folder })) };
     return { ...r, items: r.items.map((i) => ({ d: i.d, ...i.f })) };
   });
 
@@ -723,6 +724,14 @@ function registerIpc() {
     if (err) log.warn('open', err, { file: rel });
     return err;
   });
+  // Open a catalogued folder in Finder (the drive must be connected).
+  ipcMain.handle('folder:open', async (_e, id, rel) => {
+    const abs = rel ? absPathFor(id, rel) : absPathFor(id, '');
+    const err = await shell.openPath(abs);
+    if (err) throw new Error(err);
+    return true;
+  });
+
   ipcMain.handle('file:reveal', (_e, id, rel) => {
     shell.showItemInFolder(absPathFor(id, rel));
     return true;

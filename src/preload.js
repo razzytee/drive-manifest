@@ -28,6 +28,7 @@ contextBridge.exposeInMainWorld('shelf', {
   stats: call('catalog:stats'),
   open: call('file:open'),
   reveal: call('file:reveal'),
+  openFolder: call('folder:open'),
   exportCsv: call('file:export'),
   onScanProgress: (fn) => listen('scan-progress', fn),
   onScanState: (fn) => listen('scan-state', fn),

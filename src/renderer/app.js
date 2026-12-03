@@ -418,6 +418,7 @@ const SYNTAX = [
   ['sunset beach', 'file path contains every word'],
   ['*.mov  IMG_12??.jpg', 'wildcards match the file name'],
   ['kind:video', 'image, raw, video, audio, document, project, archive, code'],
+  ['kind:folder anu', 'folders whose name contains the words (or choose Folders in the menu)'],
   ['ext:cr3,arw', 'file extensions'],
   ['size:>500mb  size:1gb..4gb', 'file size with kb / mb / gb / tb'],
   ['modified:2023  taken:>2024-03', 'year, month or day; also ranges with ..'],
@@ -436,7 +437,9 @@ function renderSearch() {
     oninput: (e) => { s.query = e.target.value; debouncedSearch(); },
   });
   const kindSel = el('select', { onchange: (e) => { s.kind = e.target.value; runSearch(); } },
-    el('option', { value: '' }, 'All kinds'), KINDS.map((k) => el('option', { value: k, selected: s.kind === k }, KIND_LABEL[k])));
+    el('option', { value: '' }, 'All kinds'),
+    el('option', { value: 'folder', selected: s.kind === 'folder' }, 'Folders'),
+    KINDS.map((k) => el('option', { value: k, selected: s.kind === k }, KIND_LABEL[k])));
   const driveSel = el('select', { onchange: (e) => { s.drive = e.target.value; runSearch(); } },
     el('option', { value: '' }, 'All drives'), state.drives.map((d) => el('option', { value: d.id, selected: s.drive === d.id }, d.name)));
   const sortSel = el('select', { onchange: (e) => { s.sort = e.target.value; savePrefs(); runSearch(); }, title: 'Sort' },
@@ -485,6 +488,7 @@ async function runSearch() {
   }
   const r = await shelf.search(searchOpts());
   if (seq !== searchSeq) return; // a newer search started
+  if (r.folders) return showFolderResults(r, status, results);
   setKids(status, 
     el('span', { class: 'num' }, `${fmtNum(r.total)} match${r.total === 1 ? '' : 'es'} · ${fmtBytes(r.bytes)}`),
     r.truncated ? el('span', { class: 'faint' }, `showing the first ${fmtNum(r.items.length)} — export CSV for all`) : null,
@@ -521,8 +525,39 @@ function welcome() {
     el('div', { class: 'chips' }, el('button', { class: 'btn primary', onclick: () => openAddDrive() }, 'Add a drive')));
 }
 
+/** Folder search results: one row per folder, opening it in Browse when clicked. */
+function showFolderResults(r, status, results) {
+  setKids(status,
+    el('span', { class: 'num' }, `${fmtNum(r.total)} folder${r.total === 1 ? '' : 's'}`),
+    r.truncated ? el('span', { class: 'faint' }, `showing the first ${fmtNum(r.items.length)}`) : null,
+    r.errors.length ? el('span', { class: 'warn' }, r.errors.join(' · ')) : null);
+  if (!r.items.length) {
+    setKids(results, el('div', { class: 'empty' }, el('h2', null, 'No folders match'), el('p', null, 'Folder search matches folder names. Check the spelling, or loosen a filter.')));
+    return;
+  }
+  const rows = r.items.map((fo) => {
+    const drive = driveById(fo.d);
+    const open = () => go('drive', { driveId: fo.d, driveTab: 'browse', dir: fo.p });
+    return el('tr', { class: 'row', onclick: open, title: `Open ${fo.p} in Browse` },
+      el('td', null, el('div', { class: 'name-cell' }, el('span', { class: 'mini' }, icon('folder', 'k-folder')), el('span', { class: 'label' }, fo.n))),
+      el('td', null, el('span', { class: 'tag' }, el('span', { class: `dot${drive && drive.online ? ' on' : ''}` }), drive ? drive.name : '?')),
+      el('td', { class: 'muted mono', title: fo.parent || '/' }, fo.parent || '/'),
+      el('td', { class: 'r num' }, fmtBytes(fo.bytes)),
+      el('td', { class: 'r num muted' }, `${fmtNum(fo.count)} files`));
+  });
+  setKids(results, el('table', { class: 'files' },
+    el('thead', null, el('tr', null,
+      el('th', { style: { width: '34%' } }, 'Folder'),
+      el('th', { style: { width: '17%' } }, 'Drive'),
+      el('th', null, 'Inside'),
+      el('th', { class: 'r', style: { width: '90px' } }, 'Size'),
+      el('th', { class: 'r', style: { width: '120px' } }, 'Contains'))),
+    el('tbody', null, rows)));
+}
+
 async function exportCsv() {
   if (!state.search.query.trim() && !state.search.kind) return toast('Search for something first, then export.', true);
+  if (state.search.kind === 'folder' || /\bkind:folders?\b/i.test(state.search.query)) return toast('CSV export lists files. Choose a kind other than Folders to export.', true);
   try {
     const r = await shelf.exportCsv(searchOpts());
     if (r) toast(`Exported ${fmtNum(r.rows)} rows`);
@@ -659,7 +694,12 @@ async function renderBrowse(d, content) {
   const onFolder = (name) => { state.dir = state.dir ? `${state.dir}/${name}` : name; renderDrive(); };
   const items = r.files.map((f) => ({ d: d.id, f }));
   const total = r.files.reduce((s, f) => s + f.s, 0) + r.folders.reduce((s, f) => s + f.bytes, 0);
-  const status = el('div', { class: 'status-line' }, crumbs, el('span', { class: 'spacer' }),
+  const finderLabel = state.info.platform === 'darwin' ? 'Show in Finder' : state.info.platform === 'win32' ? 'Show in Explorer' : 'Open folder';
+  const showHere = d.online ? el('button', {
+    class: 'btn btn-inline', title: 'Open this folder on the drive',
+    onclick: async () => { try { await shelf.openFolder(d.id, state.dir); } catch (e) { toast(errMsg(e), true); } },
+  }, icon('reveal'), finderLabel) : null;
+  const status = el('div', { class: 'status-line' }, crumbs, el('span', { class: 'spacer' }), showHere,
     el('span', { class: 'num' }, `${fmtNum(r.folders.length)} folders · ${fmtNum(r.fileTotal)} files · ${fmtBytes(total)}`),
     r.fileTotal > r.files.length ? el('span', { class: 'faint' }, `showing the first ${fmtNum(r.files.length)}; use Search with in:"${state.dir}" to find the rest`) : null);
   const body = !r.folders.length && !items.length

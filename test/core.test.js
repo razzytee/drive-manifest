@@ -462,3 +462,31 @@ test('a rescan re-reads video metadata saved by an older version, even for uncha
   await catalog(card, { id, name: 'Old card', previews: false, metadata: true });
   assert.deepStrictEqual(engine.search(drives(), { query: 'camera:fx3' }).items.map((i) => i.f.n), ['C0003.MP4']);
 });
+
+test('folder search: names, where they sit, size and drive; kind:folder in the query', async () => {
+  const root = makeDrive({
+    'Clients/Anu Patel/2024 Wedding/a.mov': 'x'.repeat(5000),
+    'Clients/Anu Patel/notes.txt': 'n',
+    'Clients/Manuel/b.mov': 'y'.repeat(100),
+    'Personal/Annual report/c.pdf': 'z',
+    'Personal/Anu holiday/d.jpg': 'p'.repeat(50),
+  });
+  await catalog(root, { name: 'Folder test', previews: false });
+  const names = (opts) => engine.search(drives(), { sort: 'path', ...opts, query: `drive:"folder test" ${opts.query || ''}` });
+  const r = names({ query: 'anu', kind: 'folder' });
+  assert.ok(r.folders);
+  assert.deepStrictEqual(r.items.map((i) => i.folder.p), ['Clients/Anu Patel', 'Clients/Manuel', 'Personal/Anu holiday'], '"Annual" doesn\'t contain "anu"');
+  const anuPatel = r.items[0].folder;
+  assert.deepStrictEqual([anuPatel.n, anuPatel.parent, anuPatel.count, anuPatel.bytes], ['Anu Patel', 'Clients', 2, 5001]);
+  // Typed instead of chosen from the menu, with a wildcard on the whole name.
+  assert.deepStrictEqual(names({ query: 'kind:folder anu*' }).items.map((i) => i.folder.n), ['Anu Patel', 'Anu holiday']);
+  assert.deepStrictEqual(names({ query: 'kind:folder anu in:personal' }).items.map((i) => i.folder.n), ['Anu holiday']);
+  assert.deepStrictEqual(names({ query: 'kind:folder nnu' }).items.map((i) => i.folder.n), ['Annual report']);
+  assert.deepStrictEqual(names({ query: 'kind:folder size:>1kb' }).items.map((i) => i.folder.p), ['Clients', 'Clients/Anu Patel', 'Clients/Anu Patel/2024 Wedding']);
+  const bySize = names({ query: 'anu', kind: 'folder', sort: 'size' }).items.map((i) => i.folder.n);
+  assert.strictEqual(bySize[0], 'Anu Patel');
+  assert.deepStrictEqual(names({ query: 'kind:folder camera:sony' }).errors, ['"camera:" doesn\'t apply to folders']);
+  assert.strictEqual(engine.search(drives(), { query: 'drive:nomatch kind:folder anu' }).total, 0);
+  // Plain searches still return files.
+  assert.ok(!names({ query: 'anu' }).folders);
+});

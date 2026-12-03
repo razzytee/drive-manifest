@@ -298,3 +298,5 @@ dl.meta.log-details { margin: 2px 20px 12px 38px; grid-template-columns: 90px 1f
 .loc { padding-left: 60px; }
 .select-all-copies { display: inline-flex; align-items: center; gap: 6px; color: var(--text); margin-right: 6px; }
 .select-all-copies input { margin: 0; }
+
+.btn-inline { padding: 3px 10px; font-size: 12px; }

@@ -259,6 +259,12 @@ class QueryEngine {
 
   /** drives: [{ id, name }]. Search all of them; `limit` caps returned rows, totals are exact. */
   search(drives, { query = '', driveIds = null, kind = null, sort = 'name', limit = 1000 } = {}) {
+    // Folders instead of files: chosen in the Kind menu, or typed as kind:folder.
+    const wantsFolders = (k) => /^folders?$/i.test(k || '');
+    const tokens = tokenize(query);
+    if (wantsFolders(kind) || tokens.some((t) => ['kind', 'type', 'is'].includes(t.field) && !t.neg && wantsFolders(t.value))) {
+      return this.searchFolders(drives, { query, driveIds, sort, limit });
+    }
     const q = compileQuery(query);
     if (q.empty && !kind) return { total: 0, bytes: 0, items: [], errors: q.errors, truncated: false };
     const where = kind ? `${q.where} AND k = ?` : q.where;
@@ -284,6 +290,67 @@ class QueryEngine {
     items.sort((a, b) => cmp(a.f, b.f));
     if (finite) items = items.slice(0, limit);
     return { total, bytes, items, errors: q.errors, truncated: total > items.length };
+  }
+
+  /**
+   * Folders whose name matches. Words (and wildcards) match the folder's own name; in: matches where
+   * it sits; size: is its total size; drive: limits drives. Returns items of { d, folder }.
+   */
+  searchFolders(drives, { query = '', driveIds = null, sort = 'name', limit = 1000 } = {}) {
+    const parts = ["path <> ''"];
+    const params = [];
+    const errors = [];
+    const driveTests = [];
+    for (const t of tokenize(query)) {
+      const v = t.value;
+      if (!v && !t.quoted) continue;
+      let r = null;
+      switch (t.field) {
+        case null: case 'name':
+          r = /[*?]/.test(v) ? [`name LIKE ? ESCAPE '\\'`, [globToLike(v)]] : [`name LIKE ? ESCAPE '\\'`, [contains(v)]];
+          break;
+        case 'in': case 'path': case 'folder':
+          r = [`coalesce(parent, '') LIKE ? ESCAPE '\\'`, [contains(v)]];
+          break;
+        case 'size':
+          r = numericSql('tb', v, parseSize);
+          if (!r) errors.push(`Couldn't read "size:${v}"`);
+          break;
+        case 'drive': case 'disk': case 'volume': {
+          const needle = v.toLowerCase();
+          driveTests.push((name) => name.toLowerCase().includes(needle) !== t.neg);
+          continue;
+        }
+        case 'kind': case 'type': case 'is':
+          continue; // that's what chose folders
+        default:
+          errors.push(`"${t.field}:" doesn't apply to folders`);
+          continue;
+      }
+      if (!r) continue;
+      parts.push(t.neg ? `NOT coalesce((${r[0]}), 0)` : `(${r[0]})`);
+      params.push(...r[1]);
+    }
+    const where = parts.join(' AND ');
+    const order = { size: 'tb DESC', path: 'path', name: 'name COLLATE NOCASE, path' }[sort] || 'name COLLATE NOCASE, path';
+    let total = 0;
+    let items = [];
+    for (const d of drives) {
+      if (driveIds && driveIds.length && !driveIds.includes(d.id)) continue;
+      if (!driveTests.every((f) => f(d.name))) continue;
+      const db = this.db(d.id);
+      if (!db) continue;
+      total += db.prepare(`SELECT count(*) AS c FROM dirs WHERE ${where}`).get(...params).c;
+      for (const r of db.prepare(`SELECT path, name, parent, tb, tc FROM dirs WHERE ${where} ORDER BY ${order} LIMIT ?`).all(...params, limit)) {
+        items.push({ d: d.id, folder: { p: r.path, n: r.name, parent: r.parent || '', bytes: r.tb, count: r.tc } });
+      }
+    }
+    const cmp = sort === 'size' ? (a, b) => b.folder.bytes - a.folder.bytes
+      : sort === 'path' ? (a, b) => cmpStr(a.folder.p, b.folder.p)
+        : (a, b) => cmpStr(lower(a.folder.n), lower(b.folder.n)) || cmpStr(a.folder.p, b.folder.p);
+    items.sort(cmp);
+    items = items.slice(0, limit);
+    return { folders: true, total, bytes: null, items, errors, truncated: total > items.length };
   }
 
   /** Every match as a stream of { d, f }, drive by drive (for CSV export). */

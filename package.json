@@ -1,6 +1,6 @@
 {
   "name": "drive-manifest",
-  "version": "0.5.1",
+  "version": "0.5.2",
   "description": "Catalog your drives once, then search and browse them offline.",
   "main": "src/main.js",
   "scripts": {
